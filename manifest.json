@@ -1,7 +1,7 @@
 {
-  "name": "NKD Sadhna",
-  "short_name": "Sadhna",
-  "description": "Daily sadhna tracker for the NKD Community",
+  "name": "NKD Event Management",
+  "short_name": "Events",
+  "description": "Event and sewa management for the NKD Community",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",

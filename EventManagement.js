@@ -61,7 +61,7 @@ async function submitPass() {
       roleName: "Events App Role",
     };
 
-    const outputData = await CALL_API_READ(
+    const outputData = await CALL_API(
       "GET_DEVOTEE_ACCESS_BY_PASSWORD",
       inputData,
     );
@@ -120,7 +120,7 @@ function showHome() {
 function showMessage(id, message, isError = true) {
   const node = $(id);
   node.textContent = message || "";
-  node.style.color = isError ? "var(--danger)" : "var(--brand2)";
+  node.style.color = isError ? "var(--danger-700)" : "var(--brand-700)";
 }
 function toast(message) {
   const node = $("toast");
@@ -171,21 +171,13 @@ function formatDateTime(value) {
 
 $("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
-  showMessage("loginMessage", "");
-  const password = $("passwordInput").value.trim();
-  if (!password)
-    return showMessage("loginMessage", "Please enter your password.");
-  const button = $("loginForm").querySelector("button[type=submit]");
-  button.disabled = true;
-  button.textContent = "Signing in…";
-  try {
-    await submitPass();
-  } catch (error) {
-    showMessage("loginMessage", error.message);
-  } finally {
-    button.disabled = false;
-    button.textContent = "Login";
-  }
+  await submitPass();
+});
+
+$("brandHome").addEventListener("click", (event) => {
+  event.preventDefault();
+  if (!$("loginView").hidden) return;
+  showHome();
 });
 function afterLogin() {
   $("accountName").textContent =
@@ -198,7 +190,11 @@ function afterLogin() {
   refreshTodaysEvents();
 }
 async function logout() {
-  await DB_DELETE(INDEX_DB.storeKey, INDEX_DB.dbName, INDEX_DB.storeName);
+  try {
+    await DB_DELETE(INDEX_DB.storeKey, INDEX_DB.dbName, INDEX_DB.storeName);
+  } catch (error) {
+    console.error("Unable to clear saved login data:", error);
+  }
 
   sessionStorage.removeItem(SEWA_CONFIG.SESSION_KEY);
 
