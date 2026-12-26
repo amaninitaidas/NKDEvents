@@ -1,7 +1,7 @@
 //api constant
 
 const APPLICATION_URL =
-  "https://script.google.com/macros/s/AKfycbzeAp0UggMHQxzqQXeMB9VYDWlP01eCNgUir4J0A2yBWwvN_028cp5p5z3tbvTXUOEKtg/exec";
+  "https://script.google.com/macros/s/AKfycbytFCTXS94gqTwwRuHKu422xZtlqn1maCWgNOo5rByZq1rcwx8ixgl7cc0oIijUiug/exec";
 
 const APP_NAME = "EventManagement";
 const IMAGE_CONSTANT = {
