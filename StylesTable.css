@@ -1,0 +1,106 @@
+/* Tables and the nested accordion list. Colours come from the tokens in
+   StylesheetCommon.css. */
+
+.collection-table-container {
+  max-width: 100%;
+  margin: 16px 0 0;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+table {
+  width: 100%;
+  font-size: 14px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+th {
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--brand-700);
+}
+
+td {
+  padding: 11px 14px;
+  white-space: nowrap;
+  color: var(--ink-700);
+  border-top: 1px solid var(--line);
+}
+
+tbody tr:nth-child(even) {
+  background-color: var(--surface-2);
+}
+
+tbody tr:hover {
+  background-color: var(--brand-50);
+}
+
+.table-header {
+  position: sticky;
+  top: 0;
+  z-index: 1; /* Ensure the header stays on top of the table rows */
+}
+
+@media (max-width: 640px) {
+  th,
+  td {
+    padding: 10px 12px;
+  }
+}
+
+/*Accordion Styles Start*/
+/* ===============================
+   ROOT CONTAINER
+================================ */
+
+.accNesList-wrapper {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+/* ===============================
+   MAIN ACCORDION
+================================ */
+
+.accNesList-accordion {
+  width: 100%;
+  margin: 20px auto 0;
+}
+
+/* ===============================
+   INNER (CHILD) ACCORDION
+================================ */
+
+.accNesList-accordion .child-accordion {
+  margin-top: 8px;
+}
+
+.accNesList-accordion .child-accordion .accordion-header {
+  min-height: 44px;
+  padding: 10px 14px !important;
+  font-size: 14.5px;
+  background: var(--surface-2);
+}
+
+.accNesList-accordion .child-accordion .accordion-header.active {
+  background: var(--brand-50);
+}
+
+/* ===============================
+   TEXT CONTENT BOX
+================================ */
+
+.accNesList-accordion .child-accordion .accordion-content > div {
+  font-family: var(--font-hindi);
+  color: var(--ink-700);
+}
+/*Accordion Styles End*/
