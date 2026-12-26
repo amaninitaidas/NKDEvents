@@ -400,7 +400,7 @@ function SHOW_ERROR_POPUP(message) {
   const errorMessage = document.getElementById("errorMessage");
   const errorPopup = document.getElementById("errorPopup");
 
-  errorMessage.innerHTML = message;
+  errorMessage.textContent = message;
   errorPopup.style.display = "flex";
 }
 
@@ -606,51 +606,60 @@ function CLOSE_CONFIRMATION_GRID_POPUP() {
 }
 
 async function API_HANDLER_AXIOS(request) {
+  IsLoading(true);
+
   try {
-    const url = APPLICATION_URL;
+    // text/plain avoids the JSON preflight request that commonly fails with Apps Script.
+    const response = await fetch(APPLICATION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(request),
+      redirect: "follow",
+    });
 
-    IsLoading(true); // Start loading
-    const jsonReq = JSON.stringify(request);
-    const response = await axios.post(url, jsonReq);
-    const data = response?.data;
-    IsLoading(false); // Stop loading
-
-    if (data?.status) {
-      return data; // Resolve the data to be used by the caller
-    } else {
-      console.log("Error - ", data);
-      SHOW_ERROR_POPUP(
-        "Something went wrong, please contact any NKD Servants.",
-      );
+    if (!response.ok) {
+      throw new Error(`API request failed (${response.status}).`);
     }
+
+    const data = await response.json();
+    if (data?.status) return data;
+
+    const message =
+      data?.message || "Something went wrong, please contact any NKD Servants.";
+    SHOW_ERROR_POPUP(message);
+    return data;
   } catch (error) {
-    IsLoading(false); // Stop loading on error
-    console.log(error);
-    SHOW_ERROR_POPUP(error.message);
+    console.error("API request error:", error);
+    throw error;
   } finally {
-    IsLoading(false); // Stop loading regardless of success or error
+    IsLoading(false);
   }
 }
 
 async function API_HANDLER_WITHOUT_LOADING_AXIOS(request) {
   try {
-    const url = APPLICATION_URL;
+    const response = await fetch(APPLICATION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(request),
+      redirect: "follow",
+    });
 
-    const jsonReq = JSON.stringify(request);
-    const response = await axios.post(url, jsonReq);
-    const data = response?.data;
-
-    if (data?.status) {
-      return data; // Resolve the data to be used by the caller
-    } else {
-      console.log("Error - ", data);
-      SHOW_ERROR_POPUP(
-        "Something went wrong, please contact any NKD Servants.",
-      );
+    if (!response.ok) {
+      throw new Error(`API request failed (${response.status}).`);
     }
+
+    const data = await response.json();
+    if (data?.status) return data;
+
+    SHOW_ERROR_POPUP(
+      data?.message || "Something went wrong, please contact any NKD Servants.",
+    );
+    return data;
   } catch (error) {
-    console.log(error);
-    SHOW_ERROR_POPUP(error.message);
+    console.error("API request error:", error);
+    SHOW_ERROR_POPUP(error.message || "Unable to connect to the server.");
+    throw error;
   }
 }
 
@@ -793,16 +802,11 @@ async function API_HANDLER_GET(request) {
 
 async function IS_ONLINE() {
   try {
-    IsLoading(true); // Start loading indicator
-
     const response = await fetch("https://www.cloudflare.com/cdn-cgi/trace", {
       cache: "no-store",
     });
-
-    IsLoading(false); // Stop loading indicator
     return response.ok;
   } catch (error) {
-    IsLoading(false);
     SHOW_ERROR_POPUP(
       "Please check your internet connection, it is not working.",
     );
@@ -1009,7 +1013,7 @@ async function CALL_API_WITHOUT_LOADING(apiType, data) {
 }
 
 const WRITE_REQUEST_KEY = "currentWriteRequest";
-const currentWriteRequestId = null;
+let currentWriteRequestId = null;
 
 async function CALL_API_WRITE(apiType, inputData = {}) {
   if (!currentWriteRequestId) {

@@ -27,14 +27,19 @@
   <body>
     <div class="app-shell">
       <header class="topbar">
-        <div class="brand" id="brandHome">
+        <a
+          class="brand"
+          id="brandHome"
+          href="#"
+          aria-label="Event Management home"
+        >
           <span class="brand-mark"
             ><img src="images/logo_transparent.svg" alt="NKD logo"
           /></span>
           <span
             ><strong>Event Management</strong><small>NKD Community</small></span
           >
-        </div>
+        </a>
         <div class="account-area">
           <span id="accountName" class="account-name" hidden></span>
           <button
@@ -47,91 +52,6 @@
           </button>
         </div>
       </header>
-      <div id="loadingSpinner" style="display: none">
-        <!-- thin progress line along the top of the page -->
-        <span class="loader-topbar" aria-hidden="true"></span>
-        <div class="loader" role="status" aria-live="polite">
-          <div class="loader__ring" aria-hidden="true">
-            <span class="loader__logo">
-              <img src="icons/icon.svg" alt="" />
-            </span>
-          </div>
-          <p class="loader__text">
-            Please wait<span class="loader__dots" aria-hidden="true"
-              ><i></i><i></i><i></i
-            ></span>
-          </p>
-          <span class="loader__bar" aria-hidden="true"></span>
-        </div>
-      </div>
-      <div class="infoPopup" id="successPopup">
-        <div class="infoPopup-content">
-          <div class="infoPopup-icon success"></div>
-          <h2 class="infoPopup-heading success">Success!</h2>
-          <div id="successMessage" class="infoPopup-message"></div>
-          <button class="green" id="successOkButton">OKAY</button>
-        </div>
-      </div>
-      <div class="infoPopup" id="errorPopup">
-        <div class="infoPopup-content">
-          <div class="infoPopup-icon error"></div>
-          <h2 class="infoPopup-heading error">Error!</h2>
-          <div id="errorMessage" class="infoPopup-message"></div>
-          <button class="red" onclick="CLOSE_INFO_POPUP('errorPopup')">
-            TRY AGAIN
-          </button>
-        </div>
-      </div>
-      <div class="infoPopup" id="infoPopup">
-        <div class="infoPopup-content">
-          <div class="infoPopup-icon info"></div>
-          <h2 class="infoPopup-heading info">Information</h2>
-          <div id="infoMessage" class="infoPopup-message"></div>
-          <button class="blue" onclick="CLOSE_INFO_POPUP('infoPopup')">
-            OKAY
-          </button>
-        </div>
-      </div>
-      <div class="infoPopup" id="confirmationPopup">
-        <div class="infoPopup-content">
-          <div class="infoPopup-icon confirmation"></div>
-          <div class="infoPopup-message" id="confirmationMessage"></div>
-          <div class="button-row">
-            <button class="red" id="confirmationNoButton">NO</button>
-            <button class="green" id="confirmationYesButton">YES</button>
-          </div>
-        </div>
-      </div>
-      <div class="infoPopup" id="confirmationGridPopup">
-        <div class="infoPopup-content">
-          <div class="infoPopup-icon confirmation"></div>
-
-          <!-- Status Text Area -->
-          <div id="confirmationGridStatusText" class="heading"></div>
-
-          <!-- Table Grid Container -->
-          <div
-            id="confirmationGridContainer"
-            class="collection-table-container scrollable-content-table"
-            style="margin-top: 10px"
-          >
-            <table id="confirmationGridTable">
-              <thead id="confirmationGridTHead" class="table-header">
-                <!-- Table headers will be dynamically generated here -->
-              </thead>
-              <tbody id="confirmationGridTBody">
-                <!-- Table rows will be dynamically generated here -->
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Buttons for Confirmation -->
-          <div class="button-row">
-            <button class="red" id="confirmationGridNoButton">NO</button>
-            <button class="green" id="confirmationGridYesButton">YES</button>
-          </div>
-        </div>
-      </div>
 
       <main>
         <section id="loginView" class="view login-view">
@@ -331,10 +251,65 @@
       </main>
       <footer>Event Management <span>•</span> NKD Community</footer>
     </div>
+
+    <!-- Global overlays -->
+    <div id="loadingSpinner" class="loading-overlay">
+      <!-- thin progress line along the top of the page -->
+      <span class="loader-topbar" aria-hidden="true"></span>
+      <div class="loader" role="status" aria-live="polite">
+        <div class="loader__ring" aria-hidden="true">
+          <span class="loader__logo">
+            <img src="icons/icon.svg" alt="" />
+          </span>
+        </div>
+        <p class="loader__text">
+          Please wait<span class="loader__dots" aria-hidden="true"
+            ><i></i><i></i><i></i
+          ></span>
+        </p>
+        <span class="loader__bar" aria-hidden="true"></span>
+      </div>
+    </div>
+    <div class="infoPopup" id="successPopup">
+      <div class="infoPopup-content">
+        <div class="infoPopup-icon success"></div>
+        <h2 class="infoPopup-heading success">Success!</h2>
+        <div id="successMessage" class="infoPopup-message"></div>
+        <button class="green" onclick="CLOSE_INFO_POPUP('successPopup')">
+          OKAY
+        </button>
+      </div>
+    </div>
+
+    <div class="infoPopup" id="errorPopup">
+      <div class="infoPopup-content">
+        <div class="infoPopup-icon error"></div>
+        <h2 class="infoPopup-heading error">Error!</h2>
+        <div id="errorMessage" class="infoPopup-message"></div>
+        <button
+          class="red"
+          id="errorPopupButtonClick"
+          onclick="CLOSE_INFO_POPUP('errorPopup')"
+        >
+          TRY AGAIN
+        </button>
+      </div>
+    </div>
+
+    <div class="infoPopup" id="confirmationPopup">
+      <div class="infoPopup-content">
+        <div class="infoPopup-icon confirmation"></div>
+        <div class="infoPopup-message" id="confirmationMessage"></div>
+        <div class="button-row">
+          <button class="red" id="confirmationNoButton">NO</button>
+          <button class="green" id="confirmationYesButton">YES</button>
+        </div>
+      </div>
+    </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script src="Common.js"></script>
     <script src="Constants.js"></script>
+    <script src="Common.js"></script>
     <script src="EventManagement.js"></script>
 
     <script>
