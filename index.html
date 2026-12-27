@@ -74,16 +74,23 @@
                   <rect x="4" y="11" width="16" height="10" rx="2"></rect>
                   <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
                 </svg>
-                <input
-                  id="passwordInput"
-                  type="password"
-                  placeholder=" "
-                  autocomplete="current-password"
-                  required
-                />
-                <label for="passwordInput" class="login-float-label"
-                  >Password</label
-                >
+                <div class="password-wrapper">
+                  <input
+                    type="password"
+                    id="passwordInput"
+                    placeholder="Enter password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    id="togglePassword"
+                    class="password-toggle"
+                    aria-label="Show password"
+                    title="Show password"
+                  >
+                    👁
+                  </button>
+                </div>
               </div>
               <div class="login-actions">
                 <button
@@ -114,26 +121,32 @@
               id="createEventMenu"
               onclick="openCreateEvent()"
             >
-              <span class="menu-icon">＋</span><strong>Create Event</strong
-              ><span>Create a Festival or Yatra event</span>
+              <span class="menu-icon">＋</span
+              ><strong>Create/Manage Event</strong
+              ><span>Create or Manage a Festival or Yatra event</span>
             </button>
             <button
               class="menu-card"
               id="attendanceMenu"
               onclick="openAttendance()"
-              disabled
             >
               <span class="menu-icon">✓</span
               ><strong>Mark Sewa Attendance</strong
-              ><span id="attendanceMenuHint"
-                >Checking today's Festival events…</span
-              >
+              ><span id="attendanceMenuHint">For Festivals</span>
             </button>
-            <button class="menu-card menu-card-muted" disabled>
+            <button
+              class="menu-card menu-card-muted"
+              id="openPrasadam"
+              disabled
+            >
               <span class="menu-icon">♨</span><strong>Open Prasadam</strong
               ><span>To be configured</span>
             </button>
-            <button class="menu-card menu-card-muted" disabled>
+            <button
+              class="menu-card menu-card-muted"
+              id="markPrasadamCoupon"
+              disabled
+            >
               <span class="menu-icon">▣</span
               ><strong>Mark Prasadam Coupon</strong
               ><span>To be configured</span>
@@ -157,7 +170,7 @@
                 <option>Yatra</option>
               </select>
             </div>
-            <div class="field">
+            <div class="field" id="programTypeField">
               <label for="programType">Program Type</label>
               <select id="programType" required>
                 <option value="">Select program type</option>
@@ -197,6 +210,18 @@
               role="alert"
             ></p>
           </form>
+          <br />
+          <div class="page-heading existing-events-heading">
+            <div class="eyebrow">EVENTS LIST</div>
+            <h2>Existing Events</h2>
+            <p class="muted">View and update previously created events.</p>
+          </div>
+
+          <div class="panel">
+            <div id="eventsList">
+              <p class="muted">Loading events...</p>
+            </div>
+          </div>
         </section>
 
         <section id="attendanceView" class="view" hidden>
@@ -292,6 +317,17 @@
           onclick="CLOSE_INFO_POPUP('errorPopup')"
         >
           TRY AGAIN
+        </button>
+      </div>
+    </div>
+
+    <div class="infoPopup" id="infoPopup">
+      <div class="infoPopup-content">
+        <div class="infoPopup-icon info"></div>
+        <h2 class="infoPopup-heading info">Information</h2>
+        <div id="infoMessage" class="infoPopup-message"></div>
+        <button class="green" onclick="CLOSE_INFO_POPUP('infoPopup')">
+          OKAY
         </button>
       </div>
     </div>
