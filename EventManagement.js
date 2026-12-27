@@ -14,12 +14,28 @@ const SEWA_ROLES = {
   "Prasadam Coordinator": "Prasad Distribution",
   "Windup Coordinator": "Windup",
 };
+
+const BUTTON_VISIBILITY_MAP = {
+  createEventMenu: ["Organiser"],
+  attendanceMenu: [
+    "Prasadam Coordinator",
+    "Prasadam Admin",
+    "Luggage Coordinator",
+    "Cooking Coordinator",
+    "Windup Coordinator",
+  ],
+  openPrasadam: ["Prasadam Admin"],
+  markPrasadamCoupon: ["Prasadam Coordinator", "Prasadam Admin"],
+};
+
 const SEWA_TYPES = ["Luggage", "Cooking", "Prasad Distribution", "Windup"];
 let currentUser = null;
 let todaysEvents = [];
 let selectedEvent = null;
 let devotees = [];
 let selectedDevoteeIds = new Set();
+let existingEvents = [];
+let editingEventRowNum = null;
 
 const $ = (id) => document.getElementById(id);
 const getRoles = (user) => (Array.isArray(user?.roles) ? user.roles : []);
@@ -36,6 +52,151 @@ const allowedSewaTypes = () =>
       );
 
 let loginData = null;
+
+//Event Listeners
+
+$("togglePassword").addEventListener("click", () => {
+  const passwordInput = $("passwordInput");
+  const button = $("togglePassword");
+
+  const showPassword = passwordInput.type === "password";
+
+  passwordInput.type = showPassword ? "text" : "password";
+  button.textContent = "👁";
+  button.setAttribute(
+    "aria-label",
+    showPassword ? "Hide password" : "Show password",
+  );
+  button.title = showPassword ? "Hide password" : "Show password";
+});
+
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await submitPass();
+});
+
+$("brandHome").addEventListener("click", (event) => {
+  event.preventDefault();
+  if (!$("loginView").hidden) return;
+  showHome();
+});
+
+$("eventForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  showMessage("eventMessage", "");
+
+  const isEditing = editingEventRowNum !== null;
+  const eventType = $("eventType").value;
+  const start = $("startDateTime").value;
+  const end = $("endDateTime").value;
+  const programType = $("programType").value;
+  const eventDescription = $("eventDescription").value.trim();
+
+  const startMs = parseLocalDateTime(start);
+  const endMs = parseLocalDateTime(end);
+  const minMs = parseLocalDateTime(tomorrowMinimum());
+
+  // Check mandatory fields
+  if (
+    !eventType ||
+    !start ||
+    !end ||
+    !eventDescription ||
+    (eventType === "Festival" && !programType)
+  ) {
+    return showMessage("eventMessage", "Please complete all required fields.");
+  }
+
+  if (eventDescription.length < 10) {
+    return showMessage(
+      "eventMessage",
+      "Event description must be at least 10 characters long.",
+    );
+  }
+
+  // Start date must be tomorrow or later
+  if (startMs < minMs) {
+    return showMessage(
+      "eventMessage",
+      "The event must start tomorrow or later (IST).",
+    );
+  }
+
+  // End date must be the same as start date for Festival
+  if (eventType === "Festival" && start.split("T")[0] !== end.split("T")[0]) {
+    return showMessage(
+      "eventMessage",
+      "Festival end date must be the same as the start date.",
+    );
+  }
+
+  // End date and time must be later than start date and time
+  if (endMs <= startMs) {
+    return showMessage(
+      "eventMessage",
+      "End date and time must be after the start date and time.",
+    );
+  }
+
+  const payload = {
+    submissionArray: [
+      `Event Input${isEditing ? ` - ${editingEventRowNum}` : ""}`,
+      currentUser.loginUser,
+      eventType,
+      programType,
+      start,
+      end,
+      eventDescription,
+      "Pending",
+    ],
+  };
+
+  const button = $("eventForm").querySelector('button[type="submit"]');
+  button.disabled = true;
+  button.textContent = "Saving…";
+
+  try {
+    const outputData = await CALL_API_WRITE("SAVE_DETAILS", payload);
+
+    // Check whether the API returned an error
+    if (
+      typeof outputData.response === "string" &&
+      outputData.response.includes("ERR:")
+    ) {
+      const errorMessage = outputData.response.split("ERR:")[1].trim();
+      throw new Error(errorMessage);
+    }
+
+    SHOW_SUCCESS_POPUP("Event saved successfully.");
+    showHome();
+  } catch (error) {
+    SHOW_ERROR_POPUP(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Save Event";
+  }
+});
+
+$("devoteeSearch").addEventListener("input", renderDevotees);
+
+$("selectVisibleBtn").addEventListener("click", () => {
+  const query = $("devoteeSearch").value.trim().toLowerCase();
+  devotees.forEach((p) => {
+    const name = String(p.devoteeName || p.name || "").toLowerCase();
+    const assigned = p.assignedToSelectedSewa === true || p.isAssigned === true;
+    if (!assigned && String(p.devoteeId ?? p.id ?? "") && name.includes(query))
+      selectedDevoteeIds.add(String(p.devoteeId ?? p.id));
+  });
+  renderDevotees();
+});
+
+$("eventType").addEventListener("change", setEndDateRule);
+
+$("startDateTime").addEventListener("change", () => {
+  setEndDateRule();
+});
+
+// API Call Functions`
 
 async function submitPass() {
   const errorDiv = $("loginMessage");
@@ -67,26 +228,38 @@ async function submitPass() {
     );
 
     if (outputData?.status && outputData.response) {
+      loginData = outputData.response;
+
+      // Extract assigned application roles
+      const rolesValue = loginData.role?.["Events App Role"] || "";
+
+      const roles = rolesValue
+        .split(/\r?\n/)
+        .map((role) => role.trim())
+        .filter(Boolean);
+
+      // Reject users without any assigned role
+      if (roles.length === 0 || roles.some((role) => role === "User")) {
+        currentUser = null;
+        loginData = null;
+
+        errorDiv.textContent = "Not authorised to use this application.";
+
+        return;
+      }
+
       // Save login data in IndexedDB
       await DB_SET(
         INDEX_DB.storeKey,
-        outputData.response,
+        loginData,
         INDEX_DB.dbName,
         INDEX_DB.storeName,
       );
 
-      loginData = outputData.response;
-
-      let roles = loginData.role || loginData.roles || [];
-
-      if (typeof roles === "string") {
-        roles = roles.split(",").map((role) => role.trim());
-      }
-
       currentUser = {
         ...loginData,
         loginUser: loginData.name || loginData.loginUser || loginData.devName,
-        roles: Array.isArray(roles) ? roles : [],
+        roles: roles,
       };
 
       // Save session for page refresh
@@ -109,86 +282,54 @@ async function submitPass() {
   }
 }
 
-function showView(id) {
-  ["loginView", "homeView", "eventView", "attendanceView"].forEach(
-    (viewId) => ($(viewId).hidden = viewId !== id),
-  );
-}
-function showHome() {
-  showView("homeView");
-}
-function showMessage(id, message, isError = true) {
-  const node = $(id);
-  node.textContent = message || "";
-  node.style.color = isError ? "var(--danger-700)" : "var(--brand-700)";
-}
-function toast(message) {
-  const node = $("toast");
-  node.textContent = message;
-  node.classList.add("show");
-  window.setTimeout(() => node.classList.remove("show"), 2600);
-}
-function localDateTimeValue(date) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: SEWA_CONFIG.TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
-}
-function tomorrowMinimum() {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: SEWA_CONFIG.TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
-  const tomorrow = new Date(
-    Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + 1),
-  );
-  return `${tomorrow.getUTCFullYear()}-${String(tomorrow.getUTCMonth() + 1).padStart(2, "0")}-${String(tomorrow.getUTCDate()).padStart(2, "0")}T00:00`;
-}
-function parseLocalDateTime(value) {
-  if (!value) return NaN;
-  // Interpret datetime-local as IST explicitly, not browser-local time.
-  return new Date(`${value}:00+05:30`).getTime();
-}
-function formatDateTime(value) {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value || "";
-  return new Intl.DateTimeFormat("en-IN", {
-    timeZone: SEWA_CONFIG.TIME_ZONE,
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(d);
+async function updateEventStatus(eventData, newStatus, comments) {
+  const eventType = $("eventType").value;
+  const start = $("startDateTime").value;
+  const end = $("endDateTime").value;
+  const programType = $("programType").value;
+  const eventDescription = $("eventDescription").value.trim();
+  const cleanComments = String(comments || "").trim();
+  const actionDate = toDateTimeLocalIST(new Date()).replace("T", " ");
+
+  if (cleanComments.length < 10) {
+    return SHOW_ERROR_POPUP("Comments must contain at least 10 characters.");
+  }
+
+  const payload = {
+    submissionArray: [
+      `Event Input - ${eventData.rowNum}`,
+      eventData.raisedBy,
+      eventType,
+      programType,
+      start,
+      end,
+      eventDescription,
+      newStatus,
+      currentUser.loginUser,
+      actionDate,
+      cleanComments,
+    ],
+  };
+
+  try {
+    const response = await CALL_API_WRITE("SAVE_DETAILS", payload);
+
+    if (typeof response === "string" && response.includes("ERR:")) {
+      throw new Error(response.split("ERR:")[1].trim());
+    }
+
+    if (!response?.status) {
+      throw new Error(response?.response || "Unable to update event status.");
+    }
+
+    toast(`Event ${newStatus.toLowerCase()} successfully.`);
+
+    await loadExistingEvents();
+  } catch (error) {
+    SHOW_ERROR_POPUP(error.message || "Unable to update event status.");
+  }
 }
 
-$("loginForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  await submitPass();
-});
-
-$("brandHome").addEventListener("click", (event) => {
-  event.preventDefault();
-  if (!$("loginView").hidden) return;
-  showHome();
-});
-function afterLogin() {
-  $("accountName").textContent =
-    currentUser.loginUser || currentUser.devName || "User";
-  $("accountName").hidden = false;
-  $("logoutBtn").hidden = false;
-  $("createEventMenu").hidden = !isOrganiser();
-  $("attendanceMenu").hidden = allowedSewaTypes().length === 0;
-  showHome();
-  refreshTodaysEvents();
-}
 async function logout() {
   try {
     await DB_DELETE(INDEX_DB.storeKey, INDEX_DB.dbName, INDEX_DB.storeName);
@@ -208,150 +349,30 @@ async function logout() {
 
   showView("loginView");
 }
-function openCreateEvent() {
-  if (!isOrganiser())
-    return toast("Only Organisers and Admins can create events.");
-  $("eventForm").reset();
-  showMessage("eventMessage", "");
-  const min = tomorrowMinimum();
-  $("startDateTime").min = min;
-  $("endDateTime").min = min;
-  setEndDateRule();
-  showView("eventView");
-}
-$("eventType").addEventListener("change", setEndDateRule);
-$("startDateTime").addEventListener("change", () => {
-  if ($("eventType").value === "Festival")
-    $("endDateTime").value = $("startDateTime").value;
-  else $("endDateTime").min = $("startDateTime").value || tomorrowMinimum();
-});
-function setEndDateRule() {
-  const festival = $("eventType").value === "Festival";
-  $("endDateTime").disabled = festival;
-  $("endDateTime").required = true;
-  if (festival) $("endDateTime").value = $("startDateTime").value;
-  else {
-    $("endDateTime").min = $("startDateTime").value || tomorrowMinimum();
-  }
-}
-$("eventForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  showMessage("eventMessage", "");
-  const eventType = $("eventType").value,
-    start = $("startDateTime").value;
-  const end = eventType === "Festival" ? start : $("endDateTime").value;
-  const startMs = parseLocalDateTime(start),
-    endMs = parseLocalDateTime(end);
-  const minMs = parseLocalDateTime(tomorrowMinimum());
-  if (
-    !eventType ||
-    !start ||
-    !end ||
-    !$("programType").value ||
-    !$("eventDescription").value.trim()
-  )
-    return showMessage("eventMessage", "Please complete all fields.");
-  if (startMs < minMs)
-    return showMessage(
-      "eventMessage",
-      "The event must start tomorrow or later (IST).",
-    );
-  if (eventType === "Yatra" && endMs <= startMs)
-    return showMessage(
-      "eventMessage",
-      "Yatra end date and time must be after the start date and time.",
-    );
-  const payload = {
-    eventType,
-    startDateTime: start,
-    endDateTime: end,
-    eventDescription: $("eventDescription").value.trim(),
-    programType: $("programType").value,
-    createdBy: currentUser.devName,
-    loginUser: currentUser.loginUser,
-  };
-  const button = $("eventForm").querySelector('button[type="submit"]');
-  button.disabled = true;
-  button.textContent = "Saving…";
-  try {
-    await CALL_API_WRITE("SAVE_EVENT", payload);
-    toast("Event saved successfully.");
-    showHome();
-    await refreshTodaysEvents();
-  } catch (error) {
-    showMessage("eventMessage", error.message);
-  } finally {
-    button.disabled = false;
-    button.textContent = "Save Event";
-  }
-});
 
-async function refreshTodaysEvents() {
-  const menu = $("attendanceMenu"),
-    hint = $("attendanceMenuHint");
-  const types = allowedSewaTypes();
-  if (!types.length) {
-    menu.disabled = true;
-    return;
-  }
-  hint.textContent = "Checking today's Festival events…";
-  menu.disabled = true;
+async function openManageEvents() {
+  showView("manageEventsView");
+
+  const container = $("eventsList");
+  container.innerHTML = "<p>Loading events...</p>";
+
   try {
-    const data = await CALL_API_READ("GET_TODAYS_FESTIVAL_EVENTS", {});
-    todaysEvents = Array.isArray(data.events) ? data.events : [];
-    menu.disabled = todaysEvents.length === 0;
-    hint.textContent =
-      todaysEvents.length === 0
-        ? "No Festival event scheduled today"
-        : todaysEvents.length === 1
-          ? `Festival event: ${todaysEvents[0].eventDescription || "Today's event"}`
-          : `${todaysEvents.length} Festival events scheduled today`;
+    const ouputData = await CALL_API_READ("GET_EVENTS", {});
+
+    // Adjust this once your API response structure is final.
+    const events = ouputData.response || [];
+
+    if (!events.length) {
+      container.innerHTML = "<p>No events found.</p>";
+      return;
+    }
+
+    // Event table rendering will go here.
   } catch (error) {
-    todaysEvents = [];
-    menu.disabled = true;
-    hint.textContent = "Unable to verify today's events. Try again.";
-    console.error(error);
+    container.innerHTML = `<p class="error-message">${error.message}</p>`;
   }
 }
-function openAttendance() {
-  if (!todaysEvents.length || !allowedSewaTypes().length) return;
-  selectedDevoteeIds.clear();
-  showMessage("attendanceMessage", "");
-  const wrap = $("eventSelectorWrap"),
-    selector = $("eventSelector");
-  if (todaysEvents.length === 1) {
-    wrap.hidden = true;
-    selectedEvent = todaysEvents[0];
-  } else {
-    wrap.hidden = false;
-    selector.innerHTML = '<option value="">Select a Festival event</option>';
-    todaysEvents.forEach((ev, index) => {
-      const option = document.createElement("option");
-      option.value = String(index);
-      option.textContent = `${ev.eventDescription || ev.eventType || "Festival"} — ${formatDateTime(ev.startDateTime)}`;
-      selector.appendChild(option);
-    });
-    selectedEvent = null;
-  }
-  selector.onchange = () => {
-    selectedEvent =
-      selector.value === "" ? null : todaysEvents[Number(selector.value)];
-    loadAttendanceData();
-  };
-  const select = $("sewaType");
-  select.innerHTML = "";
-  allowedSewaTypes().forEach((type) => {
-    const opt = document.createElement("option");
-    opt.value = type;
-    opt.textContent = type;
-    select.appendChild(opt);
-  });
-  select.onchange = loadAttendanceData;
-  $("devoteeSearch").value = "";
-  showView("attendanceView");
-  if (selectedEvent) loadAttendanceData();
-  else renderDevotees();
-}
+
 async function loadAttendanceData() {
   selectedDevoteeIds.clear();
   renderDevotees();
@@ -372,6 +393,711 @@ async function loadAttendanceData() {
       `<div class="empty-state">${escapeHtml(error.message)}</div>`;
   }
 }
+
+async function saveAttendance() {
+  if (!selectedEvent || !selectedDevoteeIds.size) return;
+  const button = $("saveAttendanceBtn");
+  button.disabled = true;
+  button.textContent = "Saving…";
+  try {
+    await CALL_API_WRITE("SAVE_SEWA_ATTENDANCE", {
+      eventId: selectedEvent.eventId,
+      sewaType: $("sewaType").value,
+      devoteeIds: [...selectedDevoteeIds],
+      markedBy: currentUser.devName,
+    });
+    toast("Sewa attendance saved.");
+    selectedDevoteeIds.clear();
+    await loadAttendanceData();
+  } catch (error) {
+    showMessage("attendanceMessage", error.message);
+  } finally {
+    button.textContent = "Save Attendance";
+    updateSaveButton();
+  }
+}
+
+async function openAttendance() {
+  const hint = $("attendanceMenuHint");
+
+  const start =
+    DATE_UTC instanceof Date
+      ? DATE_UTC.toISOString().slice(0, 10)
+      : String(DATE_UTC).slice(0, 10);
+
+  hint.textContent = "Checking today's Festival events…";
+
+  try {
+    const outputData = await CALL_API_READ("GET_EVENTS", {
+      start: start,
+      eventType: "Festival",
+    });
+
+    if (outputData?.status && outputData.response) {
+      if (
+        typeof outputData.response === "string" &&
+        outputData.response.includes("ERR:")
+      ) {
+        todaysEvents = [];
+        SHOW_ERROR_POPUP(outputData.response.split("ERR:")[1].trim());
+        hint.textContent = "Error occurred. Try again.";
+        return;
+      }
+
+      todaysEvents = Array.isArray(outputData.response.events)
+        ? outputData.response.events.filter(
+            (ev) =>
+              String(ev.status || "")
+                .trim()
+                .toLowerCase() === "approved",
+          )
+        : [];
+
+      if (todaysEvents.length === 0) {
+        hint.textContent = "No Festival event scheduled today";
+        SHOW_INFO_POPUP("No Festival event scheduled today.");
+        return;
+      }
+    } else {
+      todaysEvents = [];
+      SHOW_ERROR_POPUP(
+        outputData?.response || "ERROR Occurred fetching events!",
+      );
+      hint.textContent = "Unable to verify today's events. Try again.";
+      return;
+    }
+  } catch (error) {
+    todaysEvents = [];
+    SHOW_ERROR_POPUP(error.message || "ERROR Occurred fetching events!");
+    hint.textContent = "Unable to verify today's events. Try again.";
+    console.error(error);
+    return;
+  }
+
+  selectedDevoteeIds.clear();
+  showMessage("attendanceMessage", "");
+
+  const wrap = $("eventSelectorWrap");
+  const selector = $("eventSelector");
+
+  wrap.hidden = false;
+  selector.innerHTML = '<option value="">Select a Festival event</option>';
+
+  todaysEvents.forEach((ev, index) => {
+    const option = document.createElement("option");
+    option.value = String(index);
+
+    option.textContent =
+      `${ev.desc} (` +
+      `${formatDateTime(ev.startDateTime)} – ` +
+      `${formatDateTime(ev.endDateTime)})`;
+
+    selector.appendChild(option);
+  });
+
+  if (todaysEvents.length === 1) {
+    selector.value = "0";
+    selector.disabled = true;
+    selectedEvent = todaysEvents[0];
+  } else {
+    selector.disabled = false;
+    selectedEvent = null;
+  }
+
+  selector.onchange = async function () {
+    selectedEvent =
+      selector.value === "" ? null : todaysEvents[Number(selector.value)];
+
+    await loadAttendanceData();
+  };
+
+  const select = $("sewaType");
+  select.innerHTML = "";
+
+  allowedSewaTypes().forEach((type) => {
+    const opt = document.createElement("option");
+    opt.value = type;
+    opt.textContent = type;
+    select.appendChild(opt);
+  });
+
+  select.onchange = async function () {
+    await loadAttendanceData();
+  };
+
+  $("devoteeSearch").value = "";
+
+  showView("attendanceView");
+
+  if (selectedEvent) {
+    await loadAttendanceData();
+  } else {
+    renderDevotees();
+  }
+}
+
+function showView(id) {
+  ["loginView", "homeView", "eventView", "attendanceView"].forEach(
+    (viewId) => ($(viewId).hidden = viewId !== id),
+  );
+}
+
+function showHome() {
+  showView("homeView");
+}
+
+function showMessage(id, message, isError = true) {
+  const node = $(id);
+  node.textContent = message || "";
+  node.style.color = isError ? "var(--danger-700)" : "var(--brand-700)";
+}
+
+function toast(message) {
+  const node = $("toast");
+  node.textContent = message;
+  node.classList.add("show");
+  window.setTimeout(() => node.classList.remove("show"), 2600);
+}
+
+function localDateTimeValue(date) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: SEWA_CONFIG.TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+function tomorrowMinimum() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: SEWA_CONFIG.TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
+  const tomorrow = new Date(
+    Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + 1),
+  );
+  return `${tomorrow.getUTCFullYear()}-${String(tomorrow.getUTCMonth() + 1).padStart(2, "0")}-${String(tomorrow.getUTCDate()).padStart(2, "0")}T00:00`;
+}
+
+function parseLocalDateTime(value) {
+  if (!value) return NaN;
+  // Interpret datetime-local as IST explicitly, not browser-local time.
+  return new Date(`${value}:00+05:30`).getTime();
+}
+
+function formatDateTime(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value || "";
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: SEWA_CONFIG.TIME_ZONE,
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(d);
+}
+
+function afterLogin() {
+  $("accountName").textContent =
+    currentUser.loginUser || currentUser.devName || "User";
+
+  for (const [buttonId, roles] of Object.entries(BUTTON_VISIBILITY_MAP)) {
+    const button = $(buttonId);
+    if (button) {
+      button.hidden = !isAdmin() && !roles.some((role) => hasRole(role));
+    }
+  }
+
+  $("accountName").hidden = false;
+  $("logoutBtn").hidden = false;
+
+  showHome();
+}
+
+async function openCreateEvent() {
+  editingEventRowNum = null;
+
+  $("eventForm").reset();
+  $("eventForm").querySelector('button[type="submit"]').textContent =
+    "Save Event";
+
+  $("eventView").querySelector(".page-heading h1").textContent = "Create Event";
+
+  showMessage("eventMessage", "");
+
+  const min = tomorrowMinimum();
+  $("startDateTime").min = min;
+  $("endDateTime").min = min;
+
+  setEndDateRule();
+
+  showView("eventView");
+
+  await loadExistingEvents();
+}
+
+async function loadExistingEvents() {
+  const container = $("eventsList");
+
+  container.innerHTML = `<p class="muted">Loading events...</p>`;
+  container.classList.remove("form-message");
+
+  try {
+    const outputData = await CALL_API_READ("GET_EVENTS", {});
+
+    if (typeof outputData === "string" && outputData.includes("ERR:")) {
+      throw new Error(outputData.split("ERR:")[1].trim());
+    }
+
+    if (outputData?.status && outputData.response) {
+      existingEvents = Array.isArray(outputData.response.events)
+        ? outputData.response.events
+        : [];
+    } else {
+      throw new Error(
+        typeof outputData?.response === "string"
+          ? outputData.response
+          : "Unable to fetch existing events.",
+      );
+    }
+
+    existingEvents.sort(
+      (a, b) =>
+        new Date(a.startDateTime).getTime() -
+        new Date(b.startDateTime).getTime(),
+    );
+
+    if (!existingEvents.length) {
+      container.innerHTML = `<p class="muted">No existing events found.</p>`;
+      return;
+    }
+
+    renderExistingEvents();
+  } catch (error) {
+    container.textContent = error.message || "Unable to load existing events.";
+    container.classList.add("form-message");
+    console.error("GET_EVENTS error:", error);
+  }
+}
+
+function renderExistingEvents(searchText = "") {
+  const container = $("eventsList");
+
+  const escapeHTML = (value) =>
+    String(value ?? "").replace(
+      /[&<>"']/g,
+      (char) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[char],
+    );
+
+  const query = searchText.trim().toLowerCase();
+
+  const filteredEvents = existingEvents
+    .map((ev, index) => ({ ev, index }))
+    .filter(({ ev }) => {
+      const description = String(ev.desc || "").toLowerCase();
+
+      const startDate = toDateTimeLocalIST(ev.startDateTime).toLowerCase();
+      const endDate = toDateTimeLocalIST(ev.endDateTime).toLowerCase();
+
+      const startFormatted = formatDateTime(ev.startDateTime).toLowerCase();
+      const endFormatted = formatDateTime(ev.endDateTime).toLowerCase();
+
+      return (
+        description.includes(query) ||
+        startDate.includes(query) ||
+        endDate.includes(query) ||
+        startFormatted.includes(query) ||
+        endFormatted.includes(query)
+      );
+    });
+
+  const getStatusClass = (status) => {
+    const value = String(status || "Pending")
+      .trim()
+      .toLowerCase();
+
+    if (value === "approved") return "approved";
+    if (value === "rejected") return "rejected";
+
+    return "pending";
+  };
+
+  const detailItem = (label, value) => `
+    <div class="event-detail-item">
+      <span class="event-detail-label">${label}</span>
+      <span class="event-detail-value">${value || "—"}</span>
+    </div>
+  `;
+
+  container.innerHTML = `
+    <div class="field existing-events-search">
+      <label for="eventSearch">Search by Description or Date</label>
+      <input
+        type="search"
+        id="eventSearch"
+        placeholder="Enter event description or date..."
+        value="${escapeHTML(searchText)}"
+      />
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table existing-events-table">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>From – To</th>
+            <th>Description</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          ${
+            filteredEvents.length
+              ? filteredEvents
+                  .map(({ ev, index }) => {
+                    const status = String(ev.status || "Pending").trim();
+                    const statusClass = getStatusClass(status);
+
+                    const actionedBy = String(ev.actionedBy || "").trim();
+
+                    return `
+                      <tr>
+                        <td>
+                          <span class="event-status status-${statusClass}">
+                            ${escapeHTML(status)}
+                          </span>
+                        </td>
+
+                        <td class="event-date-range">
+                          <span>${escapeHTML(formatDateTime(ev.startDateTime))}</span>
+                          <span class="event-date-separator">to</span>
+                          <span>${escapeHTML(formatDateTime(ev.endDateTime))}</span>
+                        </td>
+
+                        <td class="event-description">
+                          ${escapeHTML(ev.desc)}
+                        </td>
+
+                        <td class="event-actions">
+                        <div class="event-primary-actions">
+                          <button
+                            type="button"
+                            class="btn btn-primary"
+                            data-event-index="${index}"
+                          >
+                            Update
+                          </button>
+
+                          <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-view-index="${index}"
+                          >
+                            View
+                          </button>
+                        </div>
+
+                        ${
+                          isAdmin() && status.toLowerCase() === "pending"
+                            ? `
+                              <div class="event-review-actions">
+                                <button
+                                  type="button"
+                                  class="event-status status-approved"
+                                  data-review-action="Approved"
+                                  data-event-index="${index}"
+                                >
+                                  Approve
+                                </button>
+
+                                <button
+                                  type="button"
+                                  class="event-status status-rejected"
+                                  data-review-action="Rejected"
+                                  data-event-index="${index}"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            `
+                            : ""
+                        }
+                      </td>
+                      </tr>
+
+                      <tr class="event-details-row" data-details-row="${index}" hidden>
+                        <td colspan="4">
+                          <div class="event-details-panel">
+
+                            ${detailItem("Event Type", escapeHTML(ev.eventType))}
+                            ${detailItem("Program Type", escapeHTML(ev.programType || "—"))}
+                            ${detailItem("Start Date & Time", escapeHTML(formatDateTime(ev.startDateTime)))}
+                            ${detailItem("End Date & Time", escapeHTML(formatDateTime(ev.endDateTime)))}
+                            ${detailItem("Description", escapeHTML(ev.desc))}
+                            ${detailItem("Raised By", escapeHTML(ev.raisedBy))}
+                            ${detailItem("Status", escapeHTML(status))}
+                            ${detailItem(
+                              "Action Date",
+                              ev.actionDate
+                                ? escapeHTML(formatDateTime(ev.actionDate))
+                                : "—",
+                            )}
+                            ${detailItem("Comments", escapeHTML(ev.comments || "—"))}
+
+                            <div class="event-detail-item event-actioned-by">
+                              <span class="event-detail-label">Actioned By</span>
+                              <span class="event-detail-value">
+                                ${
+                                  actionedBy
+                                    ? escapeHTML(actionedBy).replace(
+                                        /\r?\n/g,
+                                        "<br>",
+                                      )
+                                    : "—"
+                                }
+                              </span>
+                            </div>
+                            <div
+                              class="event-review-box"
+                              data-review-box="${index}"
+                              hidden
+                            >
+                              <h4 data-review-heading>Review Event</h4>
+
+                              <div class="field">
+                                <label>Comments (minimum 10 characters)</label>
+                                <textarea
+                                  rows="3"
+                                  data-review-comments
+                                  placeholder="Enter your comments..."
+                                ></textarea>
+                              </div>
+
+                              <div class="event-review-footer">
+                                <button
+                                  type="button"
+                                  class="btn btn-primary"
+                                  data-review-submit
+                                  data-event-index="${index}"
+                                >
+                                  Submit
+                                </button>
+
+                                <button
+                                  type="button"
+                                  class="btn btn-secondary"
+                                  data-review-cancel
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  })
+                  .join("")
+              : `<tr><td colspan="4" class="muted">No matching events found.</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  // Search
+  $("eventSearch").addEventListener("input", (event) => {
+    const value = event.target.value;
+    const cursorPosition = event.target.selectionStart;
+
+    renderExistingEvents(value);
+
+    const searchInput = $("eventSearch");
+    searchInput.focus();
+    searchInput.setSelectionRange(cursorPosition, cursorPosition);
+  });
+
+  // Update buttons
+  container.querySelectorAll("[data-event-index]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const eventData = existingEvents[Number(button.dataset.eventIndex)];
+      populateEventForm(eventData);
+    });
+  });
+
+  // View buttons
+  container.querySelectorAll("[data-view-index]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const index = button.dataset.viewIndex;
+      const detailsRow = container.querySelector(
+        `[data-details-row="${index}"]`,
+      );
+
+      detailsRow.hidden = !detailsRow.hidden;
+      button.textContent = detailsRow.hidden ? "View" : "Hide";
+    });
+  });
+
+  // Approve / Reject buttons
+  container.querySelectorAll("[data-review-action]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const index = Number(button.dataset.eventIndex);
+      const action = button.dataset.reviewAction;
+
+      const detailsRow = container.querySelector(
+        `[data-details-row="${index}"]`,
+      );
+
+      const reviewBox = detailsRow.querySelector("[data-review-box]");
+      const heading = reviewBox.querySelector("[data-review-heading]");
+      const textarea = reviewBox.querySelector("[data-review-comments]");
+      const submitButton = reviewBox.querySelector("[data-review-submit]");
+
+      // Open expanded details and comment box
+      detailsRow.hidden = false;
+      reviewBox.hidden = false;
+
+      heading.textContent = `${action} Event`;
+      submitButton.textContent = action;
+      submitButton.dataset.statusAction = action;
+
+      textarea.value = "";
+      textarea.focus();
+
+      // Update View button text
+      const viewButton = container.querySelector(
+        `[data-view-index="${index}"]`,
+      );
+
+      if (viewButton) viewButton.textContent = "Hide";
+    });
+  });
+
+  // Submit review
+  container.querySelectorAll("[data-review-submit]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const index = Number(button.dataset.eventIndex);
+      const eventData = existingEvents[index];
+
+      const reviewBox = button.closest("[data-review-box]");
+      const textarea = reviewBox.querySelector("[data-review-comments]");
+
+      const comments = textarea.value.trim();
+
+      if (comments.length < 10) {
+        return SHOW_ERROR_POPUP(
+          "Comments must contain at least 10 characters.",
+        );
+      }
+
+      await updateEventStatus(eventData, button.dataset.statusAction, comments);
+    });
+  });
+
+  // Cancel review
+  container.querySelectorAll("[data-review-cancel]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const reviewBox = button.closest("[data-review-box]");
+      reviewBox.hidden = true;
+    });
+  });
+}
+
+function toDateTimeLocalIST(value) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: SEWA_CONFIG.TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+
+  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
+
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+function populateEventForm(eventData) {
+  editingEventRowNum = Number(eventData.rowNum);
+
+  $("eventType").value = eventData.eventType || "";
+  $("programType").value = eventData.programType || "";
+  $("eventDescription").value = eventData.desc || "";
+
+  // Apply event-type settings before populating the date fields.
+  setEndDateRule();
+
+  $("startDateTime").value = toDateTimeLocalIST(eventData.startDateTime);
+
+  $("endDateTime").value = toDateTimeLocalIST(eventData.endDateTime);
+
+  // Keep the end date/time available for editing.
+  $("endDateTime").disabled = false;
+
+  $("eventView").querySelector(".page-heading h1").textContent = "Update Event";
+
+  $("eventForm").querySelector('button[type="submit"]').textContent =
+    "Update Event";
+
+  showMessage("eventMessage", "");
+
+  $("eventView").scrollIntoView({
+    behavior: "smooth",
+    block: "start",
+  });
+}
+
+function setEndDateRule() {
+  const festival = $("eventType").value === "Festival";
+
+  // Program Type only for Festival
+  $("programTypeField").hidden = !festival;
+  $("programType").required = festival;
+
+  if (!festival) {
+    $("programType").value = "";
+  }
+
+  // End date/time remains editable
+  $("endDateTime").disabled = false;
+  $("endDateTime").required = true;
+
+  const start = $("startDateTime").value;
+
+  if (start) {
+    $("endDateTime").min = start;
+
+    if (festival) {
+      $("endDateTime").max = `${start.split("T")[0]}T23:59`;
+    } else {
+      $("endDateTime").removeAttribute("max");
+    }
+  } else {
+    $("endDateTime").min = tomorrowMinimum();
+    $("endDateTime").removeAttribute("max");
+  }
+}
+
 function renderDevotees() {
   const list = $("devoteeList"),
     query = $("devoteeSearch").value.trim().toLowerCase();
@@ -424,43 +1150,12 @@ function renderDevotees() {
   });
   updateSaveButton();
 }
+
 function updateSaveButton() {
   $("saveAttendanceBtn").disabled =
     !selectedEvent || selectedDevoteeIds.size === 0;
 }
-$("devoteeSearch").addEventListener("input", renderDevotees);
-$("selectVisibleBtn").addEventListener("click", () => {
-  const query = $("devoteeSearch").value.trim().toLowerCase();
-  devotees.forEach((p) => {
-    const name = String(p.devoteeName || p.name || "").toLowerCase();
-    const assigned = p.assignedToSelectedSewa === true || p.isAssigned === true;
-    if (!assigned && String(p.devoteeId ?? p.id ?? "") && name.includes(query))
-      selectedDevoteeIds.add(String(p.devoteeId ?? p.id));
-  });
-  renderDevotees();
-});
-async function saveAttendance() {
-  if (!selectedEvent || !selectedDevoteeIds.size) return;
-  const button = $("saveAttendanceBtn");
-  button.disabled = true;
-  button.textContent = "Saving…";
-  try {
-    await CALL_API_WRITE("SAVE_SEWA_ATTENDANCE", {
-      eventId: selectedEvent.eventId,
-      sewaType: $("sewaType").value,
-      devoteeIds: [...selectedDevoteeIds],
-      markedBy: currentUser.devName,
-    });
-    toast("Sewa attendance saved.");
-    selectedDevoteeIds.clear();
-    await loadAttendanceData();
-  } catch (error) {
-    showMessage("attendanceMessage", error.message);
-  } finally {
-    button.textContent = "Save Attendance";
-    updateSaveButton();
-  }
-}
+
 function escapeHtml(value) {
   return String(value).replace(
     /[&<>"']/g,

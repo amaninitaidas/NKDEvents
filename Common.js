@@ -404,6 +404,11 @@ function SHOW_ERROR_POPUP(message) {
   errorPopup.style.display = "flex";
 }
 
+function SHOW_INFO_POPUP(message) {
+  document.getElementById("infoMessage").innerHTML = message;
+  document.getElementById("infoPopup").style.display = "flex";
+}
+
 function CLOSE_INFO_POPUP(popupId) {
   console.log("inside close popup hare krishna");
   document.getElementById(popupId).style.display = "none";
@@ -606,156 +611,39 @@ function CLOSE_CONFIRMATION_GRID_POPUP() {
 }
 
 async function API_HANDLER_AXIOS(request) {
-  IsLoading(true);
-
   try {
-    // text/plain avoids the JSON preflight request that commonly fails with Apps Script.
-    const response = await fetch(APPLICATION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(request),
-      redirect: "follow",
-    });
+    const url = APPLICATION_URL;
+    IsLoading(true); // Start loading
 
-    if (!response.ok) {
-      throw new Error(`API request failed (${response.status}).`);
+    const jsonReq = JSON.stringify(request);
+    const response = await axios.post(url, jsonReq);
+    const data = response?.data;
+    IsLoading(false); // Stop loading
+
+    if (data?.status) {
+      return data; // Resolve the data to be used by the caller
+    } else {
+      console.log("Error - ", data);
+      SHOW_ERROR_POPUP(
+        "Something went wrong, please contact any NKD Servants.",
+      );
     }
-
-    const data = await response.json();
-    if (data?.status) return data;
-
-    const message =
-      data?.message || "Something went wrong, please contact any NKD Servants.";
-    SHOW_ERROR_POPUP(message);
-    return data;
   } catch (error) {
-    console.error("API request error:", error);
-    throw error;
+    IsLoading(false); // Stop loading on error
+    console.log(error);
+    SHOW_ERROR_POPUP(error.message);
   } finally {
-    IsLoading(false);
+    IsLoading(false); // Stop loading regardless of success or error
   }
 }
 
 async function API_HANDLER_WITHOUT_LOADING_AXIOS(request) {
   try {
-    const response = await fetch(APPLICATION_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(request),
-      redirect: "follow",
-    });
+    const url = APPLICATION_URL;
 
-    if (!response.ok) {
-      throw new Error(`API request failed (${response.status}).`);
-    }
-
-    const data = await response.json();
-    if (data?.status) return data;
-
-    SHOW_ERROR_POPUP(
-      data?.message || "Something went wrong, please contact any NKD Servants.",
-    );
-    return data;
-  } catch (error) {
-    console.error("API request error:", error);
-    SHOW_ERROR_POPUP(error.message || "Unable to connect to the server.");
-    throw error;
-  }
-}
-
-async function API_HANDLER(request) {
-  try {
-    const url =
-      "https://script.google.com/macros/s/AKfycbyZizkyxYkhw4Jx0gC6ZpMugtO8jEZWs4neIbn7EdSUV2VqXeXBimdPPdmjW24-eFq9/exec";
-    IsLoading(true); // Start loading
-
-    const fetchOptions = {
-      method: "POST",
-      //headers: { "Content-Type": "application/json" },
-      headers: {
-        "Content-Type": "text/plain;charset=utf-8", // Specify content type
-      },
-      body: JSON.stringify(request),
-      redirect: "follow",
-    };
-
-    const response = await fetch(url, fetchOptions);
-    const data = await response.json();
-
-    IsLoading(false); // Stop loading
-
-    if (data?.status) {
-      return data; // Resolve the data to be used by the caller
-    } else {
-      console.log("Error - ", data);
-      SHOW_ERROR_POPUP(
-        "Something went wrong, please contact any NKD Servants.",
-      );
-    }
-  } catch (error) {
-    IsLoading(false); // Stop loading on error
-    console.log(error);
-    SHOW_ERROR_POPUP(error.message);
-  } finally {
-    IsLoading(false); // Stop loading regardless of success or error
-  }
-}
-
-async function API_HANDLER_WITH_APPLICATION_JSON_TYPE(request) {
-  try {
-    const url =
-      "https://script.google.com/macros/s/AKfycbyZizkyxYkhw4Jx0gC6ZpMugtO8jEZWs4neIbn7EdSUV2VqXeXBimdPPdmjW24-eFq9/exec";
-    IsLoading(true); // Start loading
-
-    const fetchOptions = {
-      redirect: "follow",
-      method: "POST",
-      //headers: { "Content-Type": "application/json" },
-      headers: {
-        "Content-Type": "text/plain;charset=utf-8", // Specify content type
-      },
-      body: JSON.stringify(request),
-    };
-
-    const response = await fetch(url, fetchOptions);
-    const data = await response.json();
-
-    IsLoading(false); // Stop loading
-
-    if (data?.status) {
-      return data; // Resolve the data to be used by the caller
-    } else {
-      console.log("Error - ", data);
-      SHOW_ERROR_POPUP(
-        "Something went wrong, please contact any NKD Servants.",
-      );
-    }
-  } catch (error) {
-    IsLoading(false); // Stop loading on error
-    console.log(error);
-    SHOW_ERROR_POPUP(error.message);
-  } finally {
-    IsLoading(false); // Stop loading regardless of success or error
-  }
-}
-
-async function API_HANDLER_WITHOUT_LOADING(request) {
-  try {
-    const url =
-      "https://script.google.com/macros/s/AKfycbyBpHFrjpU0Hx7RVDIIkMrQS9IIZDkebAqiw_-DxlHKNJYlQl6SalLLwg5VfVGcCt-p/exec";
-
-    const fetchOptions = {
-      method: "POST",
-      //headers: { "Content-Type": "application/json" },
-      headers: {
-        "Content-Type": "text/plain;charset=utf-8", // Specify content type
-      },
-      body: JSON.stringify(request),
-      redirect: "follow",
-    };
-
-    const response = await fetch(url, fetchOptions);
-    const data = await response.json();
+    const jsonReq = JSON.stringify(request);
+    const response = await axios.post(url, jsonReq);
+    const data = response?.data;
 
     if (data?.status) {
       return data; // Resolve the data to be used by the caller
@@ -768,35 +656,6 @@ async function API_HANDLER_WITHOUT_LOADING(request) {
   } catch (error) {
     console.log(error);
     SHOW_ERROR_POPUP(error.message);
-  }
-}
-
-async function API_HANDLER_GET(request) {
-  try {
-    const url =
-      "https://script.google.com/macros/s/AKfycbyLOEEFs1J-GepV5Ma4N64mku6BWw1wa5ROebVDzYB5oF40BNkmawBnE9KQoGLgsL8W/exec";
-    IsLoading(true); // Start loading
-
-    const queryString = new URLSearchParams(request).toString();
-    const fullUrl = `${url}?${queryString}`;
-    const response = await fetch(fullUrl);
-    const data = await response.json();
-    IsLoading(false);
-
-    if (data?.status) {
-      return data; // Resolve the data to be used by the caller
-    } else {
-      console.log("Error - ", data);
-      SHOW_ERROR_POPUP(
-        "Something went wrong, please contact any NKD Servants.",
-      );
-    }
-  } catch (error) {
-    IsLoading(false); // Stop loading on error
-    console.log(error);
-    SHOW_ERROR_POPUP(error.message);
-  } finally {
-    IsLoading(false); // Stop loading regardless of success or error
   }
 }
 
@@ -812,108 +671,6 @@ async function IS_ONLINE() {
     );
     return false;
   }
-}
-
-function CREATE_ACCORDIAN_ITEM(accordionContainer, item) {
-  const accordionItem = document.createElement("div");
-  accordionItem.classList.add("accordion-item");
-
-  const header = document.createElement("button");
-  header.classList.add("accordion-header");
-  header.innerHTML = `${item.title} <span class="icon">▼</span>`;
-
-  const content = document.createElement("div");
-  content.classList.add("accordion-content");
-
-  if (item.links) {
-    item.links.forEach((linkData) => {
-      const link = document.createElement("a");
-      link.href = linkData.href;
-      link.textContent = linkData.title; // Set the title for the link
-      content.appendChild(link);
-    });
-  } else if (item.content) {
-    content.innerHTML = `<p>${item.content}</p>`;
-  }
-
-  header.addEventListener("click", function () {
-    const isOpen = content.style.display === "block";
-    document.querySelectorAll(".accordion-content").forEach((item) => {
-      item.style.display = "none";
-    });
-    document.querySelectorAll(".accordion-header").forEach((item) => {
-      item.classList.remove("active");
-    });
-
-    if (!isOpen) {
-      content.style.display = "block";
-      header.classList.add("active");
-    }
-  });
-
-  accordionItem.appendChild(header);
-  accordionItem.appendChild(content);
-  accordionContainer.appendChild(accordionItem);
-}
-
-function ADD_OPTION_IN_YEAR_MONTH_DROPDOWN(monthSelectId, yearSelectId) {
-  const monthSelect = document.getElementById(monthSelectId);
-  const yearSelect = document.getElementById(yearSelectId);
-
-  function populateDropdown(
-    selectElement,
-    optionsArray,
-    defaultText,
-    selectedValue,
-  ) {
-    // Clear previous options
-    selectElement.innerHTML = "";
-
-    // Add default option
-    const defaultOption = new Option(defaultText, "", true, false);
-    defaultOption.disabled = true;
-    selectElement.appendChild(defaultOption);
-
-    // Add new options dynamically
-    optionsArray.forEach((optionValue) => {
-      let option = new Option(optionValue, optionValue);
-
-      // Set the default selected value (should be current year)
-      if (optionValue === selectedValue) {
-        option.selected = true;
-      }
-
-      selectElement.appendChild(option);
-    });
-  }
-
-  // Months Array
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-
-  // Get current month and year
-  const currentDate = new Date();
-  const currentMonth = months[currentDate.getMonth()]; // Get current month name
-  const currentYear = currentDate.getFullYear(); // Get current year
-
-  // Years Array (Previous Year to 6 Years Ahead)
-  const years = Array.from({ length: 8 }, (_, i) => currentYear - 1 + i);
-
-  // Populate Dropdowns with default selected values
-  populateDropdown(monthSelect, months, "Month", currentMonth);
-  populateDropdown(yearSelect, years, "Year", currentYear); // Selected value is currentYear
 }
 
 async function CALL_API_WITH_CACHE(
@@ -1104,131 +861,6 @@ function MAP_HEADERS_TO_VALUES_BY_KEYED_GROUP(dataByGroup, ignoreKeys = []) {
       }
     }
       */
-}
-
-function callFilterLiveSearchList(
-  inputCtrlId,
-  clearBtnCtrlId,
-  ulListId,
-  callback,
-) {
-  const inputCtrl = document.getElementById(inputCtrlId);
-  const ulList = document.getElementById(ulListId);
-  const clearBtn = document.getElementById(clearBtnCtrlId);
-  const input = inputCtrl.value.toLowerCase();
-  const items = ulList.getElementsByTagName("li");
-  let hasVisibleItems = false;
-
-  for (const item of items) {
-    const liveSearchValue = item.textContent.toLowerCase();
-    if (liveSearchValue.includes(input)) {
-      item.style.display = ""; // Show the item
-      hasVisibleItems = true;
-      item.onclick = function () {
-        if (clearBtn) clearBtn.style.display = "block";
-        callSetupLiveSearchClearableInput(inputCtrlId, clearBtnCtrlId);
-        inputCtrl.value = item.textContent; // Set input value to selected item
-        ulList.style.display = "none"; // Hide list after selection
-        hasVisibleItems = false;
-        if (callback) callback(item.textContent); // Call the callback with the selected text
-      };
-    } else {
-      item.style.display = "none"; // Hide the item
-    }
-  }
-
-  ulList.style.display = hasVisibleItems ? "block" : "none"; // Show/hide the list based on visible items
-  if (clearBtn) clearBtn.style.display = input ? "block" : "none";
-  callSetupLiveSearchClearableInput(inputCtrlId, clearBtnCtrlId);
-}
-
-function callHideLiveSearchOnClick(inputCtrlId, clearBtnCtrlId, ulListId) {
-  document.addEventListener("click", function (event) {
-    const ulList = document.getElementById(ulListId);
-    const inputCtrl = document.getElementById(inputCtrlId);
-
-    // Check if the click is outside the input and list
-    if (event.target !== inputCtrl && !ulList.contains(event.target)) {
-      ulList.style.display = "none"; // Hide the list
-    }
-  });
-}
-
-function callSetupLiveSearchClearableInput(
-  liveSearchinputId,
-  liveSearchClearBtnId,
-) {
-  const input = document.getElementById(liveSearchinputId);
-  const clearBtn = document.getElementById(liveSearchClearBtnId);
-
-  if (!input || !clearBtn) {
-    console.error("Invalid input or clear button ID");
-    return;
-  }
-
-  input.addEventListener("input", function () {
-    clearBtn.style.display = this.value ? "block" : "none";
-  });
-
-  clearBtn.addEventListener("click", function () {
-    input.value = "";
-    clearBtn.style.display = "none";
-    input.focus(); // Keep the textbox active
-  });
-}
-
-function setupLiveSearch(inputCtrlId, clearBtnCtrlId, ulListId, callback) {
-  const inputCtrl = document.getElementById(inputCtrlId);
-
-  inputCtrl.addEventListener("keyup", function () {
-    callFilterLiveSearchList(
-      inputCtrlId,
-      clearBtnCtrlId,
-      ulListId,
-      function (selectedText) {
-        // Call the callback to handle the selected text based on input type
-        if (callback) callback(selectedText);
-      },
-    );
-  });
-
-  // Click event to toggle the dropdown list
-  inputCtrl.addEventListener("click", function () {
-    callFilterLiveSearchList(
-      inputCtrlId,
-      clearBtnCtrlId,
-      ulListId,
-      function (selectedText) {
-        // Call the callback to handle the selected text based on input type
-        if (callback) callback(selectedText);
-      },
-    );
-  });
-
-  // Call the generic function to handle hiding the dropdown
-  callHideLiveSearchOnClick(inputCtrlId, clearBtnCtrlId, ulListId);
-}
-
-function initializedLiveSearchControl(
-  inputCtrlId,
-  clearBtnCtrlId,
-  ulListId,
-  responseArray,
-) {
-  const inputCtrl = document.getElementById(inputCtrlId);
-  const ulList = document.getElementById(ulListId);
-
-  ulList.innerHTML = "";
-  responseArray?.forEach((item) => {
-    const li = document.createElement("li");
-    li.textContent = item;
-    li.onclick = () => {
-      inputCtrl.value = item;
-      ulList.style.display = "none";
-      callSetupLiveSearchClearableInput(inputCtrlId, clearBtnCtrlId);
-    };
-    ulList.appendChild(li);
-  });
 }
 
 //#region Index DB
