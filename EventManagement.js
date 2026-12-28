@@ -3,6 +3,11 @@
  */
 "use strict";
 
+const CONTACTS = {
+  Prabhuji: "9818309304",
+  MSP: "7503608364",
+};
+
 const SEWA_CONFIG = {
   SESSION_KEY: "EVENT_MANAGEMENT_LOGIN",
   TIME_ZONE: "Asia/Kolkata",
@@ -95,6 +100,7 @@ $("eventForm").addEventListener("submit", async (event) => {
   const end = $("endDateTime").value;
   const programType = $("programType").value;
   const eventDescription = $("eventDescription").value.trim();
+  const location = $("eventLocation").value.trim();
 
   const startMs = parseLocalDateTime(start);
   const endMs = parseLocalDateTime(end);
@@ -106,6 +112,7 @@ $("eventForm").addEventListener("submit", async (event) => {
     !start ||
     !end ||
     !eventDescription ||
+    !location ||
     (eventType === "Festival" && !programType)
   ) {
     return showMessage("eventMessage", "Please complete all required fields.");
@@ -142,6 +149,13 @@ $("eventForm").addEventListener("submit", async (event) => {
     );
   }
 
+  if (location.length < 5) {
+    return showMessage(
+      "eventMessage",
+      "Location must be at least 5 characters long.",
+    );
+  }
+
   const payload = {
     submissionArray: [
       `Event Input${isEditing ? ` - ${editingEventRowNum}` : ""}`,
@@ -151,6 +165,7 @@ $("eventForm").addEventListener("submit", async (event) => {
       start,
       end,
       eventDescription,
+      location,
       "Pending",
     ],
   };
@@ -170,6 +185,12 @@ $("eventForm").addEventListener("submit", async (event) => {
       const errorMessage = outputData.response.split("ERR:")[1].trim();
       throw new Error(errorMessage);
     }
+
+    CALL_API_WITHOUT_LOADING("SEND_NOTIFICATION", {
+      type: "individual",
+      contact: CONTACTS.Prabhuji,
+      message: `Hare Krishna Prabhuji. Dandwat Pranaam.\n\nPlease review the below event:\n\nEvent: ${eventDescription} (${formatDateTime(start)} – ${formatDateTime(end)}) at ${location}\nRaised by: ${currentUser.loginUser}\n\nClick on *"Manage Events"* on https://events.nkdcommunity.in\n\nYour servant`,
+    });
 
     SHOW_SUCCESS_POPUP(
       editingEventRowNum !== null
@@ -296,16 +317,18 @@ async function submitPass() {
 }
 
 async function updateEventStatus(eventData, newStatus, comments) {
-  const eventType = $("eventType").value;
-  const start = $("startDateTime").value;
-  const end = $("endDateTime").value;
-  const programType = $("programType").value;
-  const eventDescription = $("eventDescription").value.trim();
+  const eventType = eventData.eventType;
+  const start = toDateTimeLocalIST(eventData.startDateTime).replace("T", " ");
+  const end = toDateTimeLocalIST(eventData.endDateTime).replace("T", " ");
+  const programType = eventData.programType || "";
+  const eventDescription = eventData.desc;
   const cleanComments = String(comments || "").trim();
   const actionDate = toDateTimeLocalIST(new Date()).replace("T", " ");
+  const location = eventData.location || "—";
+  const raisedBy = eventData.raisedBy || "—";
 
-  if (cleanComments.length < 10) {
-    return SHOW_ERROR_POPUP("Comments must contain at least 10 characters.");
+  if (cleanComments.length < 2) {
+    return SHOW_ERROR_POPUP("Comments must contain at least 2 characters.");
   }
 
   const payload = {
@@ -317,6 +340,7 @@ async function updateEventStatus(eventData, newStatus, comments) {
       start,
       end,
       eventDescription,
+      location,
       newStatus,
       currentUser.loginUser,
       actionDate,
@@ -333,6 +357,27 @@ async function updateEventStatus(eventData, newStatus, comments) {
 
     if (!response?.status) {
       throw new Error(response?.response || "Unable to update event status.");
+    }
+
+    CALL_API_WITHOUT_LOADING("SEND_NOTIFICATION", {
+      type: "individual",
+      contact: CONTACTS.MSP,
+      message: `Hare Krishna Prabhuji. Dandwat Pranaam.\n\nEVENT ${newStatus.toUpperCase()}:\n\nEvent: ${eventDescription} (${formatDateTime(start)} – ${formatDateTime(end)})\n\nDetails can be checked by clicking *"Manage Events"* on https://events.nkdcommunity.in\n\nYour servant`,
+    });
+
+    if (newStatus.toLowerCase() === "approved") {
+      CALL_API_WITHOUT_LOADING("SEND_NOTIFICATION", {
+        type: programType,
+        contact: "",
+        message: `Hare Krishna. Dandwat Pranaam.\n\nNew Event Request with following details, raised by : *${raisedBy}*\n\nTitle: ${eventType} : ${eventDescription}\nStart: ${formatDateTime(start)}\nEnd: ${formatDateTime(end)}\nLocation: ${location}\n\nAll the sevakartas, Please be ready for your service.\n\nYour servant`,
+        calTaskDetails: {
+          title: `${eventType} : ${eventDescription}`,
+          start: start,
+          end: end,
+        },
+        eventEndDate: end,
+        eventDesc: location + " : " + eventDescription,
+      });
     }
 
     toast(`Event ${newStatus.toLowerCase()} successfully.`);
@@ -789,7 +834,6 @@ function renderExistingEvents(searchText = "") {
         <thead>
           <tr>
             <th>Status</th>
-            <th>Event Type</th>
             <th>From – To</th>
           </tr>
         </thead>
@@ -814,9 +858,6 @@ function renderExistingEvents(searchText = "") {
                       </td>
 
                       <td>
-                        ${escapeHTML(ev.eventType)}
-                      </td>
-                      <td>
                         <div class="event-date-range">
                           <span>${escapeHTML(formatDateTime(ev.startDateTime))}</span>
                           <span class="event-date-separator">to</span>
@@ -835,37 +876,33 @@ function renderExistingEvents(searchText = "") {
   data-details-row="${index}"
   hidden
 >
-  <td colspan="3">
+  <td colspan="2">
     <div class="event-details-panel">
 
       <div class="event-details-heading">
         <strong>Event Details</strong>
-
-        <button
-          type="button"
-          class="text-button"
-          data-collapse-index="${index}"
-        >
-          Collapse
-        </button>
       </div>
+
+      ${detailItem("Raised By", escapeHTML(ev.raisedBy))}
+
+      ${detailItem("Event Type", escapeHTML(ev.eventType || "—"))}
 
       ${detailItem("Program Type", escapeHTML(ev.programType || "—"))}
 
-      ${detailItem("Raised By", escapeHTML(ev.raisedBy))}
+      ${detailItem("Location", escapeHTML(ev.location || "—"), true)}
 
       ${detailItem(
         "Action Date",
         ev.actionDate ? escapeHTML(formatDateTime(ev.actionDate)) : "—",
       )}
 
-      ${detailItem("Comments", escapeHTML(ev.comments || "—"), true)}
-
       ${detailItem(
         "Actioned By",
         actionedBy ? escapeHTML(actionedBy).replace(/\r?\n/g, "<br>") : "—",
         true,
       )}
+
+      ${detailItem("Comments", escapeHTML(ev.comments || "—"), true)}
 
       <!-- Action buttons -->
       <div class="event-expanded-actions">
@@ -916,7 +953,7 @@ function renderExistingEvents(searchText = "") {
               <h4 data-review-heading>Review Event</h4>
 
               <div class="field">
-                <label>Comments (minimum 10 characters)</label>
+                <label>Comments (minimum 2 characters)</label>
 
                 <textarea
                   rows="3"
@@ -1050,10 +1087,8 @@ function renderExistingEvents(searchText = "") {
 
       const comments = textarea.value.trim();
 
-      if (comments.length < 10) {
-        return SHOW_ERROR_POPUP(
-          "Comments must contain at least 10 characters.",
-        );
+      if (comments.length < 2) {
+        return SHOW_ERROR_POPUP("Comments must contain at least 2 characters.");
       }
 
       button.disabled = true;

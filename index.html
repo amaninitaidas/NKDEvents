@@ -121,8 +121,7 @@
               id="createEventMenu"
               onclick="openCreateEvent()"
             >
-              <span class="menu-icon">＋</span
-              ><strong>Create/Manage Event</strong
+              <span class="menu-icon">＋</span><strong>Manage Events</strong
               ><span>Create or Manage a Festival or Yatra event</span>
             </button>
             <button
@@ -235,6 +234,18 @@
             <div class="field">
               <label for="endDateTime">End Date and Time</label
               ><input id="endDateTime" type="datetime-local" required />
+            </div>
+            <div class="field field-full">
+              <label for="eventLocation">Location</label>
+              <input
+                type="text"
+                id="eventLocation"
+                name="eventLocation"
+                placeholder="Enter event location"
+                minlength="5"
+                maxlength="200"
+                required
+              />
             </div>
             <div class="field field-full">
               <label for="eventDescription">Event Description</label
