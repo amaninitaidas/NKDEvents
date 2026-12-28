@@ -154,12 +154,62 @@
           </div>
         </section>
 
+        <!-- Existing Events List -->
+        <section id="eventListView" class="view" hidden>
+          <div class="page-heading">
+            <div class="eyebrow">EVENT MANAGEMENT</div>
+            <h1>Existing Events</h1>
+            <p class="muted">View, manage and review community events.</p>
+          </div>
+
+          <div class="event-list-toolbar">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="showHome()"
+            >
+              ← Dashboard
+            </button>
+
+            <button
+              type="button"
+              class="btn btn-primary"
+              onclick="openNewEventForm()"
+            >
+              + Create New
+            </button>
+          </div>
+
+          <div class="panel">
+            <div class="field existing-events-search">
+              <label for="eventSearch">Search by Description or Date</label>
+              <input
+                type="search"
+                id="eventSearch"
+                placeholder="Enter event description or date..."
+              />
+            </div>
+
+            <div id="eventsList">
+              <p class="muted">Loading events...</p>
+            </div>
+          </div>
+        </section>
+
         <section id="eventView" class="view" hidden>
-          <button class="back-link" onclick="showHome()">← Dashboard</button>
           <div class="page-heading">
             <div class="eyebrow">EVENT SETUP</div>
             <h1>Create Event</h1>
             <p class="muted">Create an event for the community.</p>
+          </div>
+          <div class="event-list-toolbar">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              onclick="showHome()"
+            >
+              ← Dashboard
+            </button>
           </div>
           <form id="eventForm" class="panel form-grid">
             <div class="field">
@@ -199,7 +249,7 @@
               <button
                 type="button"
                 class="btn btn-secondary"
-                onclick="showHome()"
+                onclick="backToEventList()"
               >
                 Cancel</button
               ><button class="btn btn-primary" type="submit">Save Event</button>
@@ -210,18 +260,6 @@
               role="alert"
             ></p>
           </form>
-          <br />
-          <div class="page-heading existing-events-heading">
-            <div class="eyebrow">EVENTS LIST</div>
-            <h2>Existing Events</h2>
-            <p class="muted">View and update previously created events.</p>
-          </div>
-
-          <div class="panel">
-            <div id="eventsList">
-              <p class="muted">Loading events...</p>
-            </div>
-          </div>
         </section>
 
         <section id="attendanceView" class="view" hidden>
