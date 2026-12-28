@@ -1015,36 +1015,231 @@ body:has(#loginView:not([hidden])) .brand {
   white-space: nowrap;
 }
 
-/* Compact existing events table */
-/* Adjust existing events table column widths */
+/* Event list toolbar */
+.event-list-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+/* Event list table */
+.event-list-table-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+
 .existing-events-table {
+  width: 100%;
+  min-width: 0;
   table-layout: fixed;
-}
-
-.existing-events-table th:first-child,
-.existing-events-table td:first-child {
-  width: 15%; /* Status */
-}
-
-.existing-events-table th:nth-child(2),
-.existing-events-table td:nth-child(2) {
-  width: 25%; /* From - To */
-}
-
-.existing-events-table th:nth-child(3),
-.existing-events-table td:nth-child(3) {
-  width: 25%; /* Description */
-}
-
-.existing-events-table th:last-child,
-.existing-events-table td:last-child {
-  width: 35%; /* Actions */
+  border-collapse: collapse;
 }
 
 .existing-events-table th,
 .existing-events-table td {
-  padding: 12px;
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--line);
   vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.existing-events-table th:first-child {
+  width: 23%;
+}
+
+.existing-events-table th:nth-child(2) {
+  width: 23%;
+}
+
+.existing-events-table th:nth-child(3) {
+  width: 54%;
+}
+
+/* Event summary */
+.event-summary-row {
+  cursor: pointer;
+}
+
+.event-summary-row:hover {
+  background: var(--brand-50);
+}
+
+.event-summary-row.event-expanded {
+  background: var(--brand-50);
+}
+
+.event-summary-description {
+  margin-top: 6px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--ink-500);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.event-expand-icon {
+  float: right;
+  color: var(--brand-700);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+/* Expanded details */
+.event-details-row td {
+  padding: 0;
+  background: var(--surface-2);
+}
+
+.event-details-panel {
+  padding: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.event-details-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.event-detail-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.event-detail-full {
+  grid-column: 1 / -1;
+}
+
+.event-detail-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-500);
+}
+
+.event-detail-value {
+  font-size: 14px;
+  color: var(--ink-900);
+  line-height: 1.5;
+}
+
+/* Action buttons */
+.event-expanded-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.event-expanded-actions .btn,
+.event-expanded-actions .event-status {
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.event-expanded-actions .status-approved {
+  background: #15803d;
+  color: #fff;
+  border-color: #15803d;
+}
+
+.event-expanded-actions .status-rejected {
+  background: #dc2626;
+  color: #fff;
+  border-color: #dc2626;
+}
+
+/* Review comment box */
+.event-review-box {
+  grid-column: 1 / -1;
+  padding: 15px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.event-review-box h4 {
+  margin: 0 0 12px;
+}
+
+.event-review-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.event-review-footer .btn {
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+/* Mobile */
+@media (max-width: 600px) {
+  .event-list-toolbar {
+    gap: 8px;
+  }
+
+  .event-list-toolbar .btn {
+    padding: 8px 11px;
+    font-size: 12px;
+  }
+
+  .existing-events-table th,
+  .existing-events-table td {
+    padding: 9px 5px;
+    font-size: 11px;
+  }
+
+  .existing-events-table th:first-child {
+    width: 25%;
+  }
+
+  .existing-events-table th:nth-child(2) {
+    width: 22%;
+  }
+
+  .existing-events-table th:nth-child(3) {
+    width: 53%;
+  }
+
+  .event-status {
+    padding: 3px 5px;
+    font-size: 10px;
+  }
+
+  .event-details-panel {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 13px;
+  }
+
+  .event-detail-full,
+  .event-details-heading,
+  .event-expanded-actions,
+  .event-review-box {
+    grid-column: 1;
+  }
+
+  .event-expanded-actions {
+    gap: 6px;
+  }
 }
 
 .event-date-range {

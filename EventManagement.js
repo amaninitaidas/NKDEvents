@@ -81,6 +81,10 @@ $("brandHome").addEventListener("click", (event) => {
   showHome();
 });
 
+$("eventSearch").addEventListener("input", (event) => {
+  renderExistingEvents(event.target.value);
+});
+
 $("eventForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   showMessage("eventMessage", "");
@@ -167,13 +171,21 @@ $("eventForm").addEventListener("submit", async (event) => {
       throw new Error(errorMessage);
     }
 
-    SHOW_SUCCESS_POPUP("Event saved successfully.");
-    showHome();
+    SHOW_SUCCESS_POPUP(
+      editingEventRowNum !== null
+        ? "Event updated successfully."
+        : "Event saved successfully.",
+    );
+
+    editingEventRowNum = null;
+    showView("eventListView");
+    await loadExistingEvents();
   } catch (error) {
     SHOW_ERROR_POPUP(error.message);
   } finally {
     button.disabled = false;
-    button.textContent = "Save Event";
+    button.textContent =
+      editingEventRowNum !== null ? "Update Event" : "Save Event";
   }
 });
 
@@ -248,21 +260,22 @@ async function submitPass() {
         return;
       }
 
-      // Save login data in IndexedDB
-      await DB_SET(
-        INDEX_DB.storeKey,
-        loginData,
-        INDEX_DB.dbName,
-        INDEX_DB.storeName,
-      );
-
       currentUser = {
         ...loginData,
         loginUser: loginData.name || loginData.loginUser || loginData.devName,
         roles: roles,
       };
 
-      // Save session for page refresh
+      // Save complete login session for 24 hours
+      await DB_SET(
+        INDEX_DB.storeKey,
+        currentUser,
+        INDEX_DB.dbName,
+        INDEX_DB.storeName,
+        24,
+      );
+
+      // Save session copy
       sessionStorage.setItem(
         SEWA_CONFIG.SESSION_KEY,
         JSON.stringify(currentUser),
@@ -536,10 +549,68 @@ async function openAttendance() {
   }
 }
 
+// Dashboard Create Event menu opens the existing events list
+async function openCreateEvent() {
+  showView("eventListView");
+  await loadExistingEvents();
+}
+
+async function loadExistingEvents() {
+  const container = $("eventsList");
+
+  container.innerHTML = `<p class="muted">Loading events...</p>`;
+  container.classList.remove("form-message");
+
+  try {
+    const outputData = await CALL_API_READ("GET_EVENTS", {});
+
+    if (typeof outputData === "string" && outputData.includes("ERR:")) {
+      throw new Error(outputData.split("ERR:")[1].trim());
+    }
+
+    if (outputData?.status && outputData.response) {
+      existingEvents = Array.isArray(outputData.response.events)
+        ? outputData.response.events
+        : [];
+    } else {
+      throw new Error(
+        typeof outputData?.response === "string"
+          ? outputData.response
+          : "Unable to fetch existing events.",
+      );
+    }
+
+    existingEvents.sort(
+      (a, b) =>
+        new Date(a.startDateTime).getTime() -
+        new Date(b.startDateTime).getTime(),
+    );
+
+    if (!existingEvents.length) {
+      container.innerHTML = `<p class="muted">No existing events found.</p>`;
+      return;
+    }
+
+    renderExistingEvents($("eventSearch")?.value || "");
+  } catch (error) {
+    container.textContent = error.message || "Unable to load existing events.";
+    container.classList.add("form-message");
+    console.error("GET_EVENTS error:", error);
+  }
+}
+
 function showView(id) {
-  ["loginView", "homeView", "eventView", "attendanceView"].forEach(
-    (viewId) => ($(viewId).hidden = viewId !== id),
-  );
+  [
+    "loginView",
+    "homeView",
+    "eventView",
+    "eventListView",
+    "attendanceView",
+    "manageEventsView",
+  ].forEach((viewId) => {
+    const view = $(viewId);
+    if (view) view.hidden = viewId !== id;
+  });
 }
 
 function showHome() {
@@ -620,70 +691,37 @@ function afterLogin() {
   showHome();
 }
 
-async function openCreateEvent() {
+// Create New button opens a blank form
+function openNewEventForm() {
+  if (!isOrganiser()) {
+    return toast("You are not authorised to create events.");
+  }
+
   editingEventRowNum = null;
 
   $("eventForm").reset();
-  $("eventForm").querySelector('button[type="submit"]').textContent =
-    "Save Event";
+  showMessage("eventMessage", "");
 
   $("eventView").querySelector(".page-heading h1").textContent = "Create Event";
 
-  showMessage("eventMessage", "");
+  $("eventForm").querySelector('button[type="submit"]').textContent =
+    "Save Event";
 
   const min = tomorrowMinimum();
+
   $("startDateTime").min = min;
   $("endDateTime").min = min;
 
   setEndDateRule();
 
   showView("eventView");
-
-  await loadExistingEvents();
 }
 
-async function loadExistingEvents() {
-  const container = $("eventsList");
-
-  container.innerHTML = `<p class="muted">Loading events...</p>`;
-  container.classList.remove("form-message");
-
-  try {
-    const outputData = await CALL_API_READ("GET_EVENTS", {});
-
-    if (typeof outputData === "string" && outputData.includes("ERR:")) {
-      throw new Error(outputData.split("ERR:")[1].trim());
-    }
-
-    if (outputData?.status && outputData.response) {
-      existingEvents = Array.isArray(outputData.response.events)
-        ? outputData.response.events
-        : [];
-    } else {
-      throw new Error(
-        typeof outputData?.response === "string"
-          ? outputData.response
-          : "Unable to fetch existing events.",
-      );
-    }
-
-    existingEvents.sort(
-      (a, b) =>
-        new Date(a.startDateTime).getTime() -
-        new Date(b.startDateTime).getTime(),
-    );
-
-    if (!existingEvents.length) {
-      container.innerHTML = `<p class="muted">No existing events found.</p>`;
-      return;
-    }
-
-    renderExistingEvents();
-  } catch (error) {
-    container.textContent = error.message || "Unable to load existing events.";
-    container.classList.add("form-message");
-    console.error("GET_EVENTS error:", error);
-  }
+// Return to event list after cancelling the form
+function backToEventList() {
+  editingEventRowNum = null;
+  showView("eventListView");
+  loadExistingEvents();
 }
 
 function renderExistingEvents(searchText = "") {
@@ -707,21 +745,23 @@ function renderExistingEvents(searchText = "") {
   const filteredEvents = existingEvents
     .map((ev, index) => ({ ev, index }))
     .filter(({ ev }) => {
-      const description = String(ev.desc || "").toLowerCase();
+      const searchable = [
+        ev.desc,
+        ev.eventType,
+        ev.programType,
+        ev.status,
+        ev.raisedBy,
+        ev.actionedBy,
+        ev.comments,
+        toDateTimeLocalIST(ev.startDateTime),
+        toDateTimeLocalIST(ev.endDateTime),
+        formatDateTime(ev.startDateTime),
+        formatDateTime(ev.endDateTime),
+      ]
+        .join(" ")
+        .toLowerCase();
 
-      const startDate = toDateTimeLocalIST(ev.startDateTime).toLowerCase();
-      const endDate = toDateTimeLocalIST(ev.endDateTime).toLowerCase();
-
-      const startFormatted = formatDateTime(ev.startDateTime).toLowerCase();
-      const endFormatted = formatDateTime(ev.endDateTime).toLowerCase();
-
-      return (
-        description.includes(query) ||
-        startDate.includes(query) ||
-        endDate.includes(query) ||
-        startFormatted.includes(query) ||
-        endFormatted.includes(query)
-      );
+      return searchable.includes(query);
     });
 
   const getStatusClass = (status) => {
@@ -735,32 +775,22 @@ function renderExistingEvents(searchText = "") {
     return "pending";
   };
 
-  const detailItem = (label, value) => `
-    <div class="event-detail-item">
+  const detailItem = (label, value, fullWidth = false) => `
+    <div class="event-detail-item ${fullWidth ? "event-detail-full" : ""}">
       <span class="event-detail-label">${label}</span>
       <span class="event-detail-value">${value || "—"}</span>
     </div>
   `;
 
   container.innerHTML = `
-    <div class="field existing-events-search">
-      <label for="eventSearch">Search by Description or Date</label>
-      <input
-        type="search"
-        id="eventSearch"
-        placeholder="Enter event description or date..."
-        value="${escapeHTML(searchText)}"
-      />
-    </div>
-
-    <div class="table-wrap">
+    <div class="event-list-table-wrap">
       <table class="data-table existing-events-table">
+
         <thead>
           <tr>
             <th>Status</th>
+            <th>Event Type</th>
             <th>From – To</th>
-            <th>Description</th>
-            <th>Actions</th>
           </tr>
         </thead>
 
@@ -771,188 +801,220 @@ function renderExistingEvents(searchText = "") {
                   .map(({ ev, index }) => {
                     const status = String(ev.status || "Pending").trim();
                     const statusClass = getStatusClass(status);
-
                     const actionedBy = String(ev.actionedBy || "").trim();
 
                     return `
-                      <tr>
-                        <td>
-                          <span class="event-status status-${statusClass}">
-                            ${escapeHTML(status)}
-                          </span>
-                        </td>
+                    <!-- Main event row -->
 
-                        <td class="event-date-range">
+                    <tr class="event-summary-row" data-event-index="${index}">
+                      <td>
+                        <span class="event-status status-${statusClass}">
+                          ${escapeHTML(status)}
+                        </span>
+                      </td>
+
+                      <td>
+                        ${escapeHTML(ev.eventType)}
+                      </td>
+                      <td>
+                        <div class="event-date-range">
                           <span>${escapeHTML(formatDateTime(ev.startDateTime))}</span>
                           <span class="event-date-separator">to</span>
                           <span>${escapeHTML(formatDateTime(ev.endDateTime))}</span>
-                        </td>
-
-                        <td class="event-description">
-                          ${escapeHTML(ev.desc)}
-                        </td>
-
-                        <td class="event-actions">
-                        <div class="event-primary-actions">
-                          <button
-                            type="button"
-                            class="btn btn-primary"
-                            data-event-index="${index}"
-                          >
-                            Update
-                          </button>
-
-                          <button
-                            type="button"
-                            class="btn btn-secondary"
-                            data-view-index="${index}"
-                          >
-                            View
-                          </button>
                         </div>
-
-                        ${
-                          isAdmin() && status.toLowerCase() === "pending"
-                            ? `
-                              <div class="event-review-actions">
-                                <button
-                                  type="button"
-                                  class="event-status status-approved"
-                                  data-review-action="Approved"
-                                  data-event-index="${index}"
-                                >
-                                  Approve
-                                </button>
-
-                                <button
-                                  type="button"
-                                  class="event-status status-rejected"
-                                  data-review-action="Rejected"
-                                  data-event-index="${index}"
-                                >
-                                  Reject
-                                </button>
-                              </div>
-                            `
-                            : ""
-                        }
+                        <span class="event-expand-icon">⌄</span>
+                        <div class="event-summary-description">
+                          ${escapeHTML(ev.desc || "")}
+                        </div>
                       </td>
-                      </tr>
+                    </tr>
 
-                      <tr class="event-details-row" data-details-row="${index}" hidden>
-                        <td colspan="4">
-                          <div class="event-details-panel">
+<!-- Expandable event details -->
+<tr
+  class="event-details-row"
+  data-details-row="${index}"
+  hidden
+>
+  <td colspan="3">
+    <div class="event-details-panel">
 
-                            ${detailItem("Event Type", escapeHTML(ev.eventType))}
-                            ${detailItem("Program Type", escapeHTML(ev.programType || "—"))}
-                            ${detailItem("Start Date & Time", escapeHTML(formatDateTime(ev.startDateTime)))}
-                            ${detailItem("End Date & Time", escapeHTML(formatDateTime(ev.endDateTime)))}
-                            ${detailItem("Description", escapeHTML(ev.desc))}
-                            ${detailItem("Raised By", escapeHTML(ev.raisedBy))}
-                            ${detailItem("Status", escapeHTML(status))}
-                            ${detailItem(
-                              "Action Date",
-                              ev.actionDate
-                                ? escapeHTML(formatDateTime(ev.actionDate))
-                                : "—",
-                            )}
-                            ${detailItem("Comments", escapeHTML(ev.comments || "—"))}
+      <div class="event-details-heading">
+        <strong>Event Details</strong>
 
-                            <div class="event-detail-item event-actioned-by">
-                              <span class="event-detail-label">Actioned By</span>
-                              <span class="event-detail-value">
-                                ${
-                                  actionedBy
-                                    ? escapeHTML(actionedBy).replace(
-                                        /\r?\n/g,
-                                        "<br>",
-                                      )
-                                    : "—"
-                                }
-                              </span>
-                            </div>
-                            <div
-                              class="event-review-box"
-                              data-review-box="${index}"
-                              hidden
-                            >
-                              <h4 data-review-heading>Review Event</h4>
+        <button
+          type="button"
+          class="text-button"
+          data-collapse-index="${index}"
+        >
+          Collapse
+        </button>
+      </div>
 
-                              <div class="field">
-                                <label>Comments (minimum 10 characters)</label>
-                                <textarea
-                                  rows="3"
-                                  data-review-comments
-                                  placeholder="Enter your comments..."
-                                ></textarea>
-                              </div>
+      ${detailItem("Program Type", escapeHTML(ev.programType || "—"))}
 
-                              <div class="event-review-footer">
-                                <button
-                                  type="button"
-                                  class="btn btn-primary"
-                                  data-review-submit
-                                  data-event-index="${index}"
-                                >
-                                  Submit
-                                </button>
+      ${detailItem("Raised By", escapeHTML(ev.raisedBy))}
 
-                                <button
-                                  type="button"
-                                  class="btn btn-secondary"
-                                  data-review-cancel
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                      </tr>
-                    `;
+      ${detailItem(
+        "Action Date",
+        ev.actionDate ? escapeHTML(formatDateTime(ev.actionDate)) : "—",
+      )}
+
+      ${detailItem("Comments", escapeHTML(ev.comments || "—"), true)}
+
+      ${detailItem(
+        "Actioned By",
+        actionedBy ? escapeHTML(actionedBy).replace(/\r?\n/g, "<br>") : "—",
+        true,
+      )}
+
+      <!-- Action buttons -->
+      <div class="event-expanded-actions">
+
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-update-index="${index}"
+        >
+          Update
+        </button>
+
+        ${
+          isAdmin() && status.toLowerCase() === "pending"
+            ? `
+              <button
+                type="button"
+                class="event-status status-approved"
+                data-review-action="Approved"
+                data-event-index="${index}"
+              >
+                Approve
+              </button>
+
+              <button
+                type="button"
+                class="event-status status-rejected"
+                data-review-action="Rejected"
+                data-event-index="${index}"
+              >
+                Reject
+              </button>
+            `
+            : ""
+        }
+
+      </div>
+
+      <!-- Approval / rejection comment box -->
+      ${
+        isAdmin() && status.toLowerCase() === "pending"
+          ? `
+            <div
+              class="event-review-box"
+              data-review-box="${index}"
+              hidden
+            >
+              <h4 data-review-heading>Review Event</h4>
+
+              <div class="field">
+                <label>Comments (minimum 10 characters)</label>
+
+                <textarea
+                  rows="3"
+                  data-review-comments
+                  placeholder="Enter your comments..."
+                ></textarea>
+              </div>
+
+              <div class="event-review-footer">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  data-review-submit
+                  data-event-index="${index}"
+                >
+                  Submit
+                </button>
+
+                <button
+                  type="button"
+                  class="btn btn-secondary"
+                  data-review-cancel
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          `
+          : ""
+      }
+
+    </div>
+  </td>
+</tr>
+                  `;
                   })
                   .join("")
-              : `<tr><td colspan="4" class="muted">No matching events found.</td></tr>`
+              : `
+                <tr>
+                  <td colspan="3" class="muted">
+                    No matching events found.
+                  </td>
+                </tr>
+              `
           }
         </tbody>
+
       </table>
     </div>
   `;
 
   // Search
-  $("eventSearch").addEventListener("input", (event) => {
-    const value = event.target.value;
-    const cursorPosition = event.target.selectionStart;
+  $("eventSearch").value = searchText;
 
-    renderExistingEvents(value);
+  // Expand / collapse event
+  container.querySelectorAll(".event-summary-row").forEach((row) => {
+    row.style.cursor = "pointer";
 
-    const searchInput = $("eventSearch");
-    searchInput.focus();
-    searchInput.setSelectionRange(cursorPosition, cursorPosition);
-  });
+    row.addEventListener("click", () => {
+      const index = row.dataset.eventIndex;
 
-  // Update buttons
-  container.querySelectorAll("[data-event-index]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const eventData = existingEvents[Number(button.dataset.eventIndex)];
-      populateEventForm(eventData);
-    });
-  });
-
-  // View buttons
-  container.querySelectorAll("[data-view-index]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const index = button.dataset.viewIndex;
       const detailsRow = container.querySelector(
         `[data-details-row="${index}"]`,
       );
 
       detailsRow.hidden = !detailsRow.hidden;
-      button.textContent = detailsRow.hidden ? "View" : "Hide";
+
+      row.classList.toggle("event-expanded", !detailsRow.hidden);
     });
   });
 
-  // Approve / Reject buttons
+  // Collapse buttons
+  container.querySelectorAll("[data-collapse-index]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const index = button.dataset.collapseIndex;
+
+      const detailsRow = container.querySelector(
+        `[data-details-row="${index}"]`,
+      );
+
+      detailsRow.hidden = true;
+
+      container
+        .querySelector(`[data-event-index="${index}"]`)
+        ?.classList.remove("event-expanded");
+    });
+  });
+
+  // Update event
+  container.querySelectorAll("[data-update-index]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const eventData = existingEvents[Number(button.dataset.updateIndex)];
+
+      populateEventForm(eventData);
+    });
+  });
+
+  // Approve / Reject
   container.querySelectorAll("[data-review-action]").forEach((button) => {
     button.addEventListener("click", () => {
       const index = Number(button.dataset.eventIndex);
@@ -967,23 +1029,13 @@ function renderExistingEvents(searchText = "") {
       const textarea = reviewBox.querySelector("[data-review-comments]");
       const submitButton = reviewBox.querySelector("[data-review-submit]");
 
-      // Open expanded details and comment box
-      detailsRow.hidden = false;
       reviewBox.hidden = false;
-
       heading.textContent = `${action} Event`;
       submitButton.textContent = action;
       submitButton.dataset.statusAction = action;
 
       textarea.value = "";
       textarea.focus();
-
-      // Update View button text
-      const viewButton = container.querySelector(
-        `[data-view-index="${index}"]`,
-      );
-
-      if (viewButton) viewButton.textContent = "Hide";
     });
   });
 
@@ -1004,7 +1056,17 @@ function renderExistingEvents(searchText = "") {
         );
       }
 
-      await updateEventStatus(eventData, button.dataset.statusAction, comments);
+      button.disabled = true;
+
+      try {
+        await updateEventStatus(
+          eventData,
+          button.dataset.statusAction,
+          comments,
+        );
+      } finally {
+        button.disabled = false;
+      }
     });
   });
 
@@ -1065,6 +1127,8 @@ function populateEventForm(eventData) {
     behavior: "smooth",
     block: "start",
   });
+
+  showView("eventView");
 }
 
 function setEndDateRule() {
@@ -1166,15 +1230,40 @@ function escapeHtml(value) {
   );
 }
 
-(function init() {
-  const saved = sessionStorage.getItem(SEWA_CONFIG.SESSION_KEY);
-  if (saved) {
-    try {
+(async function init() {
+  try {
+    // First check sessionStorage
+    const saved = sessionStorage.getItem(SEWA_CONFIG.SESSION_KEY);
+
+    if (saved) {
       currentUser = JSON.parse(saved);
-      afterLogin();
-    } catch {
-      sessionStorage.removeItem(SEWA_CONFIG.SESSION_KEY);
+    } else {
+      // Restore from IndexedDB
+      currentUser = await DB_GET(
+        INDEX_DB.storeKey,
+        INDEX_DB.dbName,
+        INDEX_DB.storeName,
+      );
+
+      if (currentUser) {
+        sessionStorage.setItem(
+          SEWA_CONFIG.SESSION_KEY,
+          JSON.stringify(currentUser),
+        );
+      }
     }
+
+    if (currentUser) {
+      afterLogin();
+    } else {
+      showView("loginView");
+    }
+  } catch (error) {
+    console.error("Login restoration error:", error);
+
+    currentUser = null;
+    sessionStorage.removeItem(SEWA_CONFIG.SESSION_KEY);
+
+    showView("loginView");
   }
-  if (!currentUser) showView("loginView");
 })();
