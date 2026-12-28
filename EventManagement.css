@@ -1046,15 +1046,11 @@ body:has(#loginView:not([hidden])) .brand {
 }
 
 .existing-events-table th:first-child {
-  width: 23%;
+  width: 40%;
 }
 
 .existing-events-table th:nth-child(2) {
-  width: 23%;
-}
-
-.existing-events-table th:nth-child(3) {
-  width: 54%;
+  width: 60%;
 }
 
 /* Event summary */
@@ -1208,15 +1204,11 @@ body:has(#loginView:not([hidden])) .brand {
   }
 
   .existing-events-table th:first-child {
-    width: 25%;
+    width: 35%;
   }
 
   .existing-events-table th:nth-child(2) {
-    width: 22%;
-  }
-
-  .existing-events-table th:nth-child(3) {
-    width: 53%;
+    width: 65%;
   }
 
   .event-status {
@@ -1338,61 +1330,68 @@ body:has(#loginView:not([hidden])) .brand {
 }
 
 @media (max-width: 600px) {
-  .table-wrap {
-    width: 100%;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-
   .existing-events-table {
-    width: 650px;
-    min-width: 650px;
+    width: 100%;
+    min-width: 0;
     table-layout: fixed;
   }
 
   .existing-events-table th,
   .existing-events-table td {
-    padding: 10px 8px;
-    font-size: 12px;
+    padding: 9px 5px;
+    font-size: 11px;
+    overflow-wrap: anywhere;
   }
 
   .existing-events-table th:first-child,
   .existing-events-table td:first-child {
-    width: 100px;
+    width: 25%;
   }
 
   .existing-events-table th:nth-child(2),
   .existing-events-table td:nth-child(2) {
-    width: 155px;
+    width: 22%;
   }
 
   .existing-events-table th:nth-child(3),
   .existing-events-table td:nth-child(3) {
-    width: 165px;
+    width: 53%;
   }
 
-  .existing-events-table th:last-child,
-  .existing-events-table td:last-child {
-    width: 230px;
-  }
-
-  .event-actions .btn {
-    display: block;
-    width: 100%;
-    padding: 6px 4px;
+  .event-date-range {
+    min-width: 0;
     font-size: 11px;
-    margin: 3px 0;
+  }
+
+  .event-summary-description {
+    font-size: 10px;
+    overflow-wrap: anywhere;
   }
 
   .event-status {
     padding: 3px 5px;
     font-size: 10px;
+    white-space: normal;
   }
 
   .event-details-panel {
     grid-template-columns: 1fr;
     gap: 12px;
     padding: 12px;
+  }
+
+  .event-expanded-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .event-review-footer {
+    flex-wrap: wrap;
+  }
+
+  .event-review-footer .btn {
+    flex: 1;
   }
 }
 
@@ -1471,4 +1470,33 @@ body:has(#loginView:not([hidden])) .brand {
 
 .event-review-footer .btn {
   flex: 1;
+}
+
+/* Fix Create Event form field overflow on mobile */
+.field {
+  min-width: 0;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #startDateTime,
+  #endDateTime {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    font-size: 14px;
+  }
 }
