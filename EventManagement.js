@@ -98,7 +98,7 @@ $("eventForm").addEventListener("submit", async (event) => {
   const eventType = $("eventType").value;
   const start = $("startDateTime").value;
   const end = $("endDateTime").value;
-  const programType = $("programType").value;
+  const programType = $("programType").value || "";
   const eventDescription = $("eventDescription").value.trim();
   const location = $("eventLocation").value.trim();
 
@@ -320,7 +320,7 @@ async function updateEventStatus(eventData, newStatus, comments) {
   const eventType = eventData.eventType;
   const start = toDateTimeLocalIST(eventData.startDateTime).replace("T", " ");
   const end = toDateTimeLocalIST(eventData.endDateTime).replace("T", " ");
-  const programType = eventData.programType || "";
+  const programType = eventData.programType || "—";
   const eventDescription = eventData.desc;
   const cleanComments = String(comments || "").trim();
   const actionDate = toDateTimeLocalIST(new Date()).replace("T", " ");
