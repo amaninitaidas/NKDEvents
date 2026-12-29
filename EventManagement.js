@@ -98,7 +98,7 @@ $("eventForm").addEventListener("submit", async (event) => {
   const eventType = $("eventType").value;
   const start = $("startDateTime").value;
   const end = $("endDateTime").value;
-  const programType = $("programType").value;
+  const programType = $("programType").value || "";
   const eventDescription = $("eventDescription").value.trim();
   const location = $("eventLocation").value.trim();
 
