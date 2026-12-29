@@ -320,7 +320,7 @@ async function updateEventStatus(eventData, newStatus, comments) {
   const eventType = eventData.eventType;
   const start = toDateTimeLocalIST(eventData.startDateTime).replace("T", " ");
   const end = toDateTimeLocalIST(eventData.endDateTime).replace("T", " ");
-  const programType = eventData.programType || "";
+  const programType = eventData.programType || "—";
   const eventDescription = eventData.desc;
   const cleanComments = String(comments || "").trim();
   const actionDate = toDateTimeLocalIST(new Date()).replace("T", " ");
